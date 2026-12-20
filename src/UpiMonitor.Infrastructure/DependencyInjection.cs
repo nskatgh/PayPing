@@ -1,0 +1,33 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using UpiMonitor.Application.Common.Options;
+using UpiMonitor.Infrastructure.Persistence;
+
+namespace UpiMonitor.Infrastructure;
+
+public static class DependencyInjection
+{
+    public const string PostgresConnectionName = "Postgres";
+
+    // Allows the process to start when configuration is incomplete. Readiness fails until a real database is reachable.
+    private const string UnconfiguredConnectionString =
+        "Host=127.0.0.1;Port=1;Database=upimonitor;Username=upimonitor;Timeout=1;Pooling=false";
+
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
+        services.Configure<GoogleOAuthOptions>(configuration.GetSection(GoogleOAuthOptions.SectionName));
+        services.Configure<GmailOptions>(configuration.GetSection(GmailOptions.SectionName));
+
+        var connectionString = configuration.GetConnectionString(PostgresConnectionName);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = UnconfiguredConnectionString;
+        }
+
+        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
+        return services;
+    }
+}
