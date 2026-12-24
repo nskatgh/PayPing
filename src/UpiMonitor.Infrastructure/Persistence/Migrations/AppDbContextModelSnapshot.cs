@@ -380,6 +380,14 @@ namespace UpiMonitor.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<byte[]>("CodeVerifierEncrypted")
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_verifier_encrypted");
+
+                    b.Property<string>("CodeVerifierKeyVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("code_verifier_key_version");
+
                     b.Property<DateTimeOffset?>("ConsumedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("consumed_at");

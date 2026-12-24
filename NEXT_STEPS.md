@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 3. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, the initial PostgreSQL migration, Firebase ID token validation, and user provisioning. There is still no mobile UI.
+This file is the operator checklist after Milestone 4. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, and envelope encryption. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -36,10 +36,15 @@ Done:
 - Firebase Authentication enabled
 - Milestone 3 Firebase ID token validation and `GET /api/v1/me`
 - VPS production deploy of Milestone 3; `/api/v1/me` returns 401 without a token
+- OAuth Web client ID recorded
+- OAuth client secret and envelope-encryption master key exist outside git
+- Gmail API, `gmail.readonly`, OAuth redirect URIs, and test users confirmed
+- Milestone 4 Gmail OAuth connect-session, callback, and envelope encryption
+- VPS production deploy of Milestone 4; Gmail connect-session returns 401 without a token
 
 Not done:
 
-- Gmail OAuth, watch, Pub/Sub, token encryption
+- Gmail watch, Pub/Sub, history sync
 - Parsers and bank adapters
 - Transaction APIs
 - Push notifications
@@ -48,7 +53,7 @@ Not done:
 
 There is no UI to open yet. Health endpoints return JSON only.
 
-The Google Auth Platform Audience page is in Testing. Confirm whether the OAuth Web client, Gmail API, Data Access scopes, and Pub/Sub are already configured inside `cimmple-upi-monitor`. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`.
+The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub is still needed for watch delivery. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`.
 
 ---
 
@@ -370,7 +375,7 @@ https://www.googleapis.com/auth/gmail.readonly
 
 Do not add Gmail modify, send, or full-mail scopes.
 
-While the app is in Testing, add every Gmail account that will connect as a **test user**. The Audience page currently shows 0 test users. Unverified restricted-scope apps cannot be used by the general public. The Testing user cap is 100 users over the lifetime of the app.
+While the app is in Testing, add every Gmail account that will connect as a **test user**. Unverified restricted-scope apps cannot be used by the general public. The Testing user cap is 100 users over the lifetime of the app.
 
 ### 8.2 OAuth client
 
@@ -480,7 +485,7 @@ Each milestone should restore, build, and pass tests before the next starts.
 | --- | --- | --- |
 | 2 | Domain entities, EF Core schema, migrations | Local Postgres only. Done in this increment |
 | 3 | Firebase ID token validation and user provisioning | Done in this increment. Firebase Auth enabled; `Firebase:ProjectId` set |
-| 4 | Gmail OAuth connect-session, callback, envelope encryption | OAuth Web client and VPS master key |
+| 4 | Gmail OAuth connect-session, callback, envelope encryption | Done in this increment. OAuth Web client and VPS master key |
 | 5 | Gmail API client, watch create/renew, disconnect/revoke | Gmail API enabled; Pub/Sub topic in the OAuth project |
 | 6 | Authenticated Pub/Sub webhook and durable sync jobs | Push subscription and public VPS HTTPS URL, or a local tunnel |
 | 7 | History sync worker, checkpoints, recovery, reconciliation | Worker process and Gmail API |
@@ -503,12 +508,12 @@ Keep a private inventory. Do not commit secrets.
 
 - Google Cloud project name: `Cimmple-UPI-Monitor`
 - Google Cloud project ID: confirm in console; earlier value used in docs is `cimmple-upi-monitor`
-- Google Cloud project number:
+- Google Cloud project number: `638299535771`
 - Product site: `https://payping.cimmple.com`
 - Public API hostname: `api.payping.cimmple.com`
 - Firebase project ID: `cimmple-upi-monitor`
 - OAuth publishing status: Testing
-- OAuth client ID:
+- OAuth client ID: `638299535771-bge3kkq935hn8ljl75oia8o0h0d6lu2t.apps.googleusercontent.com`
 - OAuth client secret location: VPS secret file path
 - OAuth redirect URI: `https://api.payping.cimmple.com/oauth/google/callback`
 - Pub/Sub topic: `projects/PROJECT_ID/topics/gmail-watch`
@@ -538,7 +543,7 @@ If you want to unblock later milestones while coding continues:
 2. Enable the APIs in section 6.2.
 3. Add Firebase if needed, then enable Authentication plus Cloud Messaging.
 4. On Google Auth Platform: confirm Branding uses the PayPing home, privacy, and terms URLs; add `gmail.readonly` under Data Access; create the Web client under Clients.
-5. Add the Gmail accounts that will test the app as test users. The Audience page currently has none.
+5. Add the Gmail accounts that will test the app as test users.
 6. Create DNS and TLS for `api.payping.cimmple.com` on the VPS. Use that host for the native app, OAuth callback, and Pub/Sub push. Keep `https://payping.cimmple.com` as the website.
 7. Before Google verification, update the privacy policy hosting description if the backend stays on the VPS rather than Azure.
 8. Create the GitHub repository and push the current code.

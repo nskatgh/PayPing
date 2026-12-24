@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Abstractions;
 using UpiMonitor.Application.Common.Options;
 using UpiMonitor.Infrastructure.Firebase;
+using UpiMonitor.Infrastructure.GoogleOAuth;
 using UpiMonitor.Infrastructure.Persistence;
+using UpiMonitor.Infrastructure.Security;
 using UpiMonitor.Infrastructure.Time;
 
 namespace UpiMonitor.Infrastructure;
@@ -23,6 +25,7 @@ public static class DependencyInjection
         services.Configure<GoogleOAuthOptions>(configuration.GetSection(GoogleOAuthOptions.SectionName));
         services.Configure<GmailOptions>(configuration.GetSection(GmailOptions.SectionName));
         services.Configure<PublicUrlOptions>(configuration.GetSection(PublicUrlOptions.SectionName));
+        services.Configure<TokenEncryptionOptions>(configuration.GetSection(TokenEncryptionOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString(PostgresConnectionName);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -35,6 +38,11 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<FirebaseAppHost>();
         services.AddSingleton<IFirebaseIdTokenVerifier, FirebaseAdminIdTokenVerifier>();
+        services.AddSingleton<MasterKeyLoader>();
+        services.AddSingleton<IEnvelopeEncryptor, AesGcmEnvelopeEncryptor>();
+        services.AddScoped<IOAuthStateRepository, OAuthStateRepository>();
+        services.AddScoped<IGmailAccountRepository, GmailAccountRepository>();
+        services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
 
         return services;
     }

@@ -1,0 +1,55 @@
+using Microsoft.EntityFrameworkCore;
+using UpiMonitor.Application.Abstractions;
+using UpiMonitor.Domain.Entities;
+using UpiMonitor.Domain.Enums;
+
+namespace UpiMonitor.Infrastructure.Persistence;
+
+internal sealed class GmailAccountRepository : IGmailAccountRepository
+{
+    private readonly AppDbContext _dbContext;
+    private readonly IClock _clock;
+
+    public GmailAccountRepository(AppDbContext dbContext, IClock clock)
+    {
+        _dbContext = dbContext;
+        _clock = clock;
+    }
+
+    public Task<GmailAccount?> FindLatestByUserIdAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return _dbContext.GmailAccounts
+            .Where(account => account.UserId == userId)
+            .OrderByDescending(account => account.ConnectionStatus == GmailConnectionStatus.Connected)
+            .ThenByDescending(account => account.UpdatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task SaveConnectedAccountAsync(GmailAccount account, bool isNew, CancellationToken cancellationToken)
+    {
+        if (isNew)
+        {
+            _dbContext.GmailAccounts.Add(account);
+        }
+        else
+        {
+            _dbContext.GmailAccounts.Update(account);
+        }
+
+        _dbContext.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            UserId = account.UserId,
+            Action = "gmail.connected",
+            CreatedAt = _clock.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task AddConsentAsync(ConsentRecord consent, CancellationToken cancellationToken)
+    {
+        _dbContext.ConsentRecords.Add(consent);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+}

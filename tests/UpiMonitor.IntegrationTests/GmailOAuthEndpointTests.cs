@@ -1,0 +1,264 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using UpiMonitor.Api;
+using UpiMonitor.Application.Abstractions;
+using UpiMonitor.Application.Auth;
+using UpiMonitor.Application.Common.Options;
+using UpiMonitor.Application.Gmail;
+using UpiMonitor.Domain.Entities;
+using UpiMonitor.Domain.Enums;
+using UpiMonitor.Infrastructure.Persistence;
+
+namespace UpiMonitor.IntegrationTests;
+
+public sealed class GmailOAuthEndpointTests : IAsyncLifetime
+{
+    private readonly string _connectionString = PostgresTestEnvironment.RequireConnectionString();
+
+    public async Task InitializeAsync()
+    {
+        await using var dbContext = CreateContext();
+        await dbContext.Database.MigrateAsync();
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Connect_session_requires_authentication()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsync("/api/v1/gmail/connect-sessions", content: null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Connect_session_returns_google_authorization_url()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "connect-token", "uid-connect");
+
+        var response = await client.PostAsync("/api/v1/gmail/connect-sessions", content: null);
+        var payload = await response.Content.ReadFromJsonAsync<ConnectSessionPayload>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(payload);
+        Assert.Contains("https://accounts.google.com/o/oauth2/v2/auth?", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.Contains("gmail.readonly", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.Contains("code_challenge=", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.DoesNotContain("refresh_token", payload.AuthorizationUrl, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Callback_rejects_reused_state()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "reuse-token", $"uid-{Guid.NewGuid():N}");
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+
+        var first = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        var second = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Callback_rejects_expired_state()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "expired-token", firebaseUid);
+        await client.GetAsync("/api/v1/me");
+
+        var rawState = $"expired-{Guid.NewGuid():N}";
+        await using (var dbContext = CreateContext())
+        {
+            var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+            dbContext.OAuthStates.Add(new OAuthState
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                StateHash = HashState(rawState),
+                CodeVerifierEncrypted = [1, 2, 3],
+                CodeVerifierKeyVersion = "v1",
+                ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1),
+                CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-11)
+            });
+            await dbContext.SaveChangesAsync();
+        }
+
+        var response = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={rawState}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Successful_callback_stores_encrypted_refresh_token()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        factory.Google.RefreshToken = "plain-refresh-token";
+        using var client = CreateAuthenticatedClient(factory, "success-token", firebaseUid);
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        var connectionResponse = await client.GetAsync("/api/v1/gmail/connection");
+        var connection = await connectionResponse.Content.ReadFromJsonAsync<ConnectionPayload>();
+
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, connectionResponse.StatusCode);
+        Assert.Equal("connected", connection?.Status);
+        Assert.Equal("gmail-user@example.com", connection?.GmailAddress);
+
+        await using var dbContext = CreateContext();
+        var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        var account = await dbContext.GmailAccounts.SingleAsync(entity => entity.UserId == user.Id);
+        Assert.Equal(GmailConnectionStatus.Connected, account.ConnectionStatus);
+        Assert.NotNull(account.EncryptedRefreshToken);
+        Assert.DoesNotContain(
+            "plain-refresh-token",
+            Encoding.UTF8.GetString(account.EncryptedRefreshToken),
+            StringComparison.Ordinal);
+        Assert.Equal("v1", account.TokenKeyVersion);
+    }
+
+    [Fact]
+    public async Task Connection_is_disconnected_before_oauth()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "status-token", $"uid-{Guid.NewGuid():N}");
+
+        var response = await client.GetAsync("/api/v1/gmail/connection");
+        var payload = await response.Content.ReadFromJsonAsync<ConnectionPayload>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("disconnected", payload?.Status);
+    }
+
+    private static HttpClient CreateAuthenticatedClient(GmailApiFactory factory, string token, string firebaseUid)
+    {
+        factory.Tokens.Verifier.Add(token, new FirebaseIdentity(firebaseUid, $"{firebaseUid}@example.com"));
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static async Task<ConnectSessionPayload> CreateSessionAsync(HttpClient client)
+    {
+        var response = await client.PostAsync("/api/v1/gmail/connect-sessions", content: null);
+        response.EnsureSuccessStatusCode();
+        var payload = await response.Content.ReadFromJsonAsync<ConnectSessionPayload>();
+        Assert.NotNull(payload);
+        return payload;
+    }
+
+    private static string GetQueryValue(string url, string key)
+    {
+        var uri = new Uri(url);
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var pair in query)
+        {
+            var parts = pair.Split('=', 2);
+            if (parts.Length == 2 && Uri.UnescapeDataString(parts[0]) == key)
+            {
+                return Uri.UnescapeDataString(parts[1]);
+            }
+        }
+
+        throw new InvalidOperationException($"Query value '{key}' was not found.");
+    }
+
+    private static string HashState(string state)
+    {
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(state)));
+    }
+
+    private AppDbContext CreateContext()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(_connectionString)
+            .Options;
+        return new AppDbContext(options);
+    }
+}
+
+public sealed class GmailApiFactory : WebApplicationFactory<Program>
+{
+    private readonly string _connectionString;
+    private readonly string _masterKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    public GmailApiFactory(string connectionString)
+    {
+        _connectionString = connectionString;
+        Tokens = new FakeFirebaseTokenStore();
+        Google = new FakeGoogleOAuthClient();
+    }
+
+    public FakeFirebaseTokenStore Tokens { get; }
+
+    public FakeGoogleOAuthClient Google { get; }
+
+    protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
+    {
+        builder.UseSetting("ConnectionStrings:Postgres", _connectionString);
+        builder.UseSetting("Firebase:ProjectId", "cimmple-upi-monitor");
+        builder.UseSetting("GoogleOAuth:ClientId", "test-client.apps.googleusercontent.com");
+        builder.UseSetting("GoogleOAuth:ClientSecret", "test-client-secret");
+        builder.UseSetting("GoogleOAuth:RedirectUri", "http://localhost/oauth/google/callback");
+        builder.UseSetting("TokenEncryption:MasterKey", _masterKey);
+        builder.UseSetting("TokenEncryption:KeyVersion", "v1");
+        builder.ConfigureServices(services =>
+        {
+            ReplaceSingleton<IFirebaseIdTokenVerifier>(services, Tokens.Verifier);
+            ReplaceSingleton<IGoogleOAuthClient>(services, Google);
+        });
+    }
+
+    private static void ReplaceSingleton<TService>(IServiceCollection services, TService implementation)
+        where TService : class
+    {
+        var existing = services.Where(descriptor => descriptor.ServiceType == typeof(TService)).ToList();
+        foreach (var descriptor in existing)
+        {
+            services.Remove(descriptor);
+        }
+
+        services.AddSingleton(implementation);
+    }
+}
+
+public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
+{
+    public string RefreshToken { get; set; } = "refresh-token";
+
+    public string Scope { get; set; } = GoogleOAuthOptions.GmailReadonlyScope;
+
+    public Task<GoogleTokenExchangeResult> ExchangeCodeAsync(
+        string code,
+        string codeVerifier,
+        string redirectUri,
+        CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GoogleTokenExchangeResult("access-token", RefreshToken, Scope, "Bearer"));
+    }
+
+    public Task<GoogleAccountIdentity> GetAccountIdentityAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GoogleAccountIdentity("google-subject-1", "gmail-user@example.com"));
+    }
+}
+
+internal sealed record ConnectSessionPayload(string AuthorizationUrl, DateTimeOffset ExpiresAt);
+
+internal sealed record ConnectionPayload(string Status, string? GmailAddress, string[] GrantedScopes);

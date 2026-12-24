@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, and Milestone 3 Firebase authentication: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, the initial PostgreSQL migration, Firebase ID token validation, and user provisioning.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, and Milestone 4 Gmail OAuth: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, and envelope encryption for refresh tokens.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -35,6 +35,15 @@ $env:ConnectionStrings__Postgres = "Host=localhost;Port=5432;Database=upimonitor
 ```
 
 You can also store the same value with user secrets on `UpiMonitor.Api` or `UpiMonitor.Worker`.
+
+Gmail OAuth also needs the client secret and a 32-byte master key. Keep both out of git:
+
+```powershell
+dotnet user-secrets set "GoogleOAuth:ClientSecret" "<oauth-client-secret>" --project src/UpiMonitor.Api
+dotnet user-secrets set "TokenEncryption:MasterKey" "<base64-32-byte-key>" --project src/UpiMonitor.Api
+```
+
+On the VPS, prefer `GoogleOAuth__ClientSecret` and `TokenEncryption__MasterKeyPath` environment variables.
 
 ## Apply migrations
 
@@ -94,6 +103,20 @@ Authorization: Bearer <firebase-id-token>
 
 The API validates the token with the Firebase Admin SDK, derives the Firebase UID from the token, and creates the local user on first use. A client-supplied user ID is ignored.
 
+Gmail connection:
+
+```http
+POST /api/v1/gmail/connect-sessions
+Authorization: Bearer <firebase-id-token>
+
+GET /api/v1/gmail/connection
+Authorization: Bearer <firebase-id-token>
+
+GET /oauth/google/callback
+```
+
+The connect-session endpoint returns a Google authorization URL. The callback is unauthenticated, validates single-use OAuth state, exchanges the code on the server, and stores the refresh token with envelope encryption.
+
 ## Current scope
 
 Included:
@@ -102,17 +125,18 @@ Included:
 - PostgreSQL/EF Core registration and the Milestone 2 domain schema
 - Initial migration for users, Gmail accounts, ingested messages, transactions, events, devices, outbox, and supporting tables
 - Firebase ID token validation and `GET /api/v1/me` user provisioning
-- Configuration for Firebase project `cimmple-upi-monitor`, plus placeholders for later Google OAuth and Gmail settings
+- Gmail OAuth connect-session, callback, connection status, and encrypted refresh-token storage
+- Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
 - GitHub Actions CI with a PostgreSQL service
 
 Not included yet:
 
-- Gmail OAuth, watch, Pub/Sub, token encryption
+- Gmail watch, Pub/Sub, history sync
 - Parsers and bank adapters
 - React Native app
-- Remaining VPS production work after Milestone 3
+- Remaining VPS production work after Milestone 4
 
 ## External setup
 
