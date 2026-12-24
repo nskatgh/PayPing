@@ -35,5 +35,14 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-## Node / mobile (later milestones)
+## Node / mobile
 node_modules/
+mobile/.expo/
+mobile/android/.gradle/
+mobile/android/app/build/
+mobile/android/build/
+mobile/ios/Pods/
+mobile/ios/build/
+*.jks
+*.keystore
+*.mobileprovision

@@ -19,6 +19,7 @@ public static class DependencyInjection
         services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
         services.Configure<GoogleOAuthOptions>(configuration.GetSection(GoogleOAuthOptions.SectionName));
         services.Configure<GmailOptions>(configuration.GetSection(GmailOptions.SectionName));
+        services.Configure<PublicUrlOptions>(configuration.GetSection(PublicUrlOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString(PostgresConnectionName);
         if (string.IsNullOrWhiteSpace(connectionString))

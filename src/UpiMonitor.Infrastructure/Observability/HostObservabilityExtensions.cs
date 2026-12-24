@@ -17,7 +17,7 @@ public static class HostObservabilityExtensions
 
     public static WebApplicationBuilder AddUpiMonitorHostDefaults(this WebApplicationBuilder builder, string applicationName)
     {
-        ConfigureCloudRunPort(builder);
+        ConfigureListenPort(builder);
 
         builder.Host.UseSerilog((context, services, loggerConfiguration) =>
         {
@@ -101,7 +101,7 @@ public static class HostObservabilityExtensions
         return app;
     }
 
-    private static void ConfigureCloudRunPort(WebApplicationBuilder builder)
+    private static void ConfigureListenPort(WebApplicationBuilder builder)
     {
         var port = Environment.GetEnvironmentVariable("PORT");
         if (!string.IsNullOrWhiteSpace(port))

@@ -1,8 +1,10 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the Milestone 1 backend foundation: solution skeleton, configuration, health endpoints, structured logging, and CI.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation and the Milestone 2 domain schema: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, and the initial PostgreSQL migration.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
+
+The API, Worker, and PostgreSQL are hosted on the product VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. The public product site is `https://payping.cimmple.com`. The native app and public API use `https://api.payping.cimmple.com`. The React Native app will live in this repository under `mobile/`. The website stays outside this repository.
 
 ## Prerequisites
 
@@ -34,6 +36,22 @@ $env:ConnectionStrings__Postgres = "Host=localhost;Port=5432;Database=upimonitor
 
 You can also store the same value with user secrets on `UpiMonitor.Api` or `UpiMonitor.Worker`.
 
+## Apply migrations
+
+Install the EF Core tool once if it is not already available:
+
+```powershell
+dotnet tool restore
+```
+
+Then apply the schema:
+
+```powershell
+dotnet ef database update --project src/UpiMonitor.Infrastructure --startup-project src/UpiMonitor.Infrastructure
+```
+
+Do not use `EnsureCreated` in production paths.
+
 ## Build and test
 
 ```powershell
@@ -42,7 +60,7 @@ dotnet build UpiMonitor.sln
 dotnet test UpiMonitor.sln
 ```
 
-Readiness integration tests require `ConnectionStrings__Postgres` and a running PostgreSQL instance.
+Readiness and schema integration tests require `ConnectionStrings__Postgres` and a running PostgreSQL instance.
 
 ## Run locally
 
@@ -67,12 +85,13 @@ Health endpoints:
 
 `/health/live` reports process health. `/health/ready` checks PostgreSQL connectivity.
 
-## Milestone 1 scope
+## Current scope
 
 Included:
 
 - Modular monolith projects and dependency rules from `specs.md`
-- PostgreSQL/EF Core registration with an empty `AppDbContext`
+- PostgreSQL/EF Core registration and the Milestone 2 domain schema
+- Initial migration for users, Gmail accounts, ingested messages, transactions, events, devices, outbox, and supporting tables
 - Configuration placeholders for later Firebase, Google OAuth, and Gmail settings
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -80,44 +99,48 @@ Included:
 
 Not included yet:
 
-- Domain schema and migrations
 - Firebase authentication
-- Gmail OAuth, watch, Pub/Sub, KMS
+- Gmail OAuth, watch, Pub/Sub, token encryption
 - Parsers and bank adapters
 - React Native app
-- Cloud Run / Terraform deployment
+- VPS production deployment
 
 ## External setup
 
-Milestone 1 only needs the local prerequisites above. Complete the Google Cloud, Firebase, and OAuth steps before later identity and Gmail milestones. Use separate projects for development, staging, and production.
+Local development needs the prerequisites above and a migrated PostgreSQL database. Complete the Google Cloud, Firebase, and OAuth steps before later identity and Gmail milestones. Keep development, staging, and production credentials isolated.
+
+The current Google Cloud project name/ID is `cimmple-upi-monitor`. Confirm the exact project ID in the console if the display name differs. Gmail `users.watch` requires this same project to own both the OAuth client and the Pub/Sub topic.
+
+### VPS
+
+1. Keep the React Native builds, ASP.NET Core API, Worker, and PostgreSQL on the VPS.
+2. Create DNS for `api.payping.cimmple.com`, terminate TLS, and reverse-proxy to the API. Expose `https://api.payping.cimmple.com/api/v1`, `https://api.payping.cimmple.com/oauth/google/callback`, and `https://api.payping.cimmple.com/webhooks/google/pubsub`. Keep `https://payping.cimmple.com` as the website.
+3. Store the PostgreSQL connection string, OAuth client secret, envelope-encryption master key, and any Google credential files on the VPS outside git, with restricted permissions.
+4. Enable PostgreSQL backups before production. Prefer a private database listen address; do not expose Postgres to the public internet.
+5. Use systemd, Docker Compose, or an equivalent process manager so API and Worker restart on failure. Both hosts already expose HTTP health endpoints.
 
 ### Google Cloud
 
-1. Create a Google Cloud project, attach billing, and record the project ID. Gmail `users.watch` later requires this same project to own both the OAuth client and the Pub/Sub topic.
-2. Enable Cloud Run, Cloud SQL Admin, Secret Manager, Cloud KMS, Pub/Sub, Cloud Scheduler, Cloud Tasks, Artifact Registry, Gmail API, IAM, Cloud Logging, and Cloud Monitoring.
-3. Create a Cloud SQL PostgreSQL 18 instance. Prefer an India region such as `asia-south1` if residency requires it. Enable automated backups and point-in-time recovery before production. Plan Cloud Run connectivity with the Cloud SQL connector or private IP.
-4. Create service accounts `upimonitor-api` and `upimonitor-worker`. Use Cloud Run service identity and Application Default Credentials. Do not create or commit JSON keys.
-5. Create a KMS key ring and symmetric key for OAuth refresh-token envelope encryption. Grant encrypt/decrypt only to the API and Worker service accounts.
-6. Store the database connection string and OAuth client secret in Secret Manager. Grant accessor roles only to the runtime service accounts.
-7. Create Pub/Sub topic `gmail-watch` and a push subscription to the future API URL `/webhooks/google/pubsub`. Grant `roles/pubsub.publisher` on that topic to `gmail-api-push@system.gserviceaccount.com`. Enable authenticated push and set the audience to the Cloud Run service URL.
-8. Create Cloud Scheduler jobs later for watch renewal, reconciliation, and retention.
-9. Create Artifact Registry repositories when container deployment starts.
+1. Use project `cimmple-upi-monitor` and attach billing if it is not already attached.
+2. Enable Gmail API, Pub/Sub, IAM, Cloud Logging, and Cloud Monitoring. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not required for VPS hosting.
+3. Create a Pub/Sub topic `gmail-watch` and a push subscription to `https://api.payping.cimmple.com/webhooks/google/pubsub`. Grant `roles/pubsub.publisher` on that topic to `gmail-api-push@system.gserviceaccount.com`. Enable authenticated push and set the OIDC audience to `https://api.payping.cimmple.com`.
+4. If the VPS cannot use Google Application Default Credentials, create a narrowly scoped service account for Pub/Sub push verification and Firebase Admin. Keep the key file on the server only. Do not commit it.
 
 ### Firebase
 
-1. Add Firebase to the environment Google Cloud project, or create a dedicated Firebase project and keep environments isolated.
+1. Add Firebase to `cimmple-upi-monitor`, or create a dedicated Firebase project and keep environments isolated.
 2. Enable Authentication and the sign-in providers the mobile app will use. Backend identity comes from Firebase ID tokens. Gmail OAuth remains a separate flow.
 3. Enable Cloud Messaging. For iOS, upload the APNs authentication key in Firebase project settings.
 4. Register Android and iOS apps when the React Native milestone starts. Keep `google-services.json` and `GoogleService-Info.plist` out of source control if they contain environment-specific values.
-5. Grant the API and Worker runtime identities permission to verify tokens and send FCM. Prefer ADC over a downloaded Admin SDK JSON key.
+5. Grant the VPS API and Worker processes permission to verify tokens and send FCM. Prefer ADC when the VPS can provide it; otherwise keep a server-side Admin SDK key outside git.
 6. Do not send transaction payloads to Analytics or Crashlytics.
 
 ### Google OAuth and Gmail
 
-1. Configure the OAuth consent screen with the app name, support email, authorized domains, privacy policy URL, and terms URL.
+1. Configure the OAuth consent screen with the app name, support email `contact@cimmple.com`, authorized domain `cimmple.com`, home page `https://payping.cimmple.com`, privacy policy `https://payping.cimmple.com/privacy-policy/`, and terms `https://payping.cimmple.com/terms-of-service/`. Keep publishing status at Testing.
 2. Add only `https://www.googleapis.com/auth/gmail.readonly`. This is a restricted scope.
-3. Create a **Web application** OAuth client. The redirect URI must exactly match the backend callback, later `https://<api-host>/oauth/google/callback`, plus a localhost URI for development.
-4. Store the client ID in configuration and the client secret in Secret Manager.
+3. Create a **Web application** OAuth client. The redirect URI must exactly match `https://api.payping.cimmple.com/oauth/google/callback`, plus `http://localhost:5080/oauth/google/callback` for development.
+4. Store the client ID in configuration and the client secret on the VPS outside git.
 5. Start Google verification immediately: brand verification, demo video, privacy policy, data-flow diagram, and the restricted-scope security assessment if Gmail data is stored or processed on servers. Unverified apps remain limited to test users.
 6. Add test users while the app is in Testing.
 7. Review the Google API Services User Data Policy and Limited Use requirements before connecting real mailboxes.

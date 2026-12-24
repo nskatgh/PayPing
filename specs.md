@@ -5,8 +5,18 @@
 **Primary clients:** Android and iOS\
 **Target:** 10,000 users in year one\
 **Architecture:** React Native + TypeScript, ASP.NET Core (.NET 10),
-PostgreSQL on Google Cloud SQL, Gmail API, Google Cloud Pub/Sub,
+PostgreSQL on a self-hosted VPS, Gmail API, Google Cloud Pub/Sub,
 Firebase Cloud Messaging\
+**Hosting decision (2026-12-24):** API, Worker, React Native build
+artifacts, and PostgreSQL run on the product owner's VPS. Google Cloud
+project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API,
+Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run,
+Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and
+Artifact Registry are not the hosting platform. The public product site
+is `https://payping.cimmple.com`. The native app, OAuth callback, and
+Pub/Sub webhook use `https://api.payping.cimmple.com`. The React Native
+app lives in this repository under `mobile/`. The public website remains
+outside this repository.\
 **Document purpose:** This file is the implementation source of truth
 for Cursor. Where a decision is not yet confirmed, this specification
 states a default and marks it as an assumption rather than silently
@@ -70,7 +80,7 @@ changes them.
 
   Backend                             ASP.NET Core Web API on .NET 10 LTS
 
-  Database                            PostgreSQL on Google Cloud SQL
+  Database                            PostgreSQL on the product VPS
 
   ORM                                 Entity Framework Core + Npgsql
 
@@ -86,17 +96,19 @@ changes them.
 
   Push                                Firebase Cloud Messaging; APNs configured for iOS
 
-  Background work                     Separate .NET Worker service on Cloud Run
+  Background work                     Separate .NET Worker service on the VPS
 
-  Queue                               Pub/Sub for Gmail change notifications; Cloud
-                                      Tasks or durable DB outbox for controlled
-                                      work/retries
+  Queue                               Pub/Sub for Gmail change notifications; durable
+                                      PostgreSQL outbox/jobs for controlled work/retries
 
-  Secrets                             Secret Manager; KMS-backed envelope encryption for
-                                      OAuth refresh tokens
+  Secrets                             VPS secret store outside git; envelope encryption
+                                      for OAuth refresh tokens using a VPS master key
 
-  Cloud                               Google Cloud; Cloud Run, Cloud SQL, Pub/Sub, Cloud
-                                      Scheduler, Cloud Tasks, KMS, Secret Manager
+  Hosting                             Self-hosted VPS for API, Worker, and PostgreSQL.
+                                      Google Cloud project `cimmple-upi-monitor` for
+                                      Gmail OAuth/API, Pub/Sub, Firebase Auth, and FCM.
+                                      Website: `https://payping.cimmple.com`.
+                                      API: `https://api.payping.cimmple.com`
 
   Initial bank coverage               Start with 3--5 banks that have verified email
                                       templates; architecture supports expansion
@@ -235,7 +247,7 @@ Priority definitions: **P0** = required for first usable release; **P1**
     session, not embedded WebView.
 -   **FR-GMAIL-004 (P0):** Exchange authorization code on the backend.
 -   **FR-GMAIL-005 (P0):** Encrypt refresh tokens using envelope
-    encryption backed by Google Cloud KMS. Never log tokens.
+    encryption backed by a VPS-held master key. Never log tokens.
 -   **FR-GMAIL-006 (P0):** Persist granted scopes, connection status,
     token metadata, watch expiration, and history checkpoint.
 -   **FR-GMAIL-007 (P0):** Support disconnect and best-effort Google
@@ -457,10 +469,11 @@ separately deployed worker.
 -   Firebase ID token validation on backend.
 -   Strict user/resource authorization.
 -   OAuth state validation and CSRF protection.
--   Refresh-token envelope encryption using Cloud KMS.
--   Secret Manager for application secrets.
+-   Refresh-token envelope encryption using a VPS-held master key.
+-   Application secrets stored on the VPS outside source control.
 -   No service-account key files committed to source control.
--   Cloud Run service identity and Application Default Credentials.
+-   VPS process identity; Google credentials kept on the server with
+    restricted file permissions when a key file is required.
 -   Pub/Sub push authentication and audience validation.
 -   Input validation and payload size limits.
 -   Rate limiting on public endpoints.
@@ -508,7 +521,7 @@ React Native App
   |-- FCM push notifications
   |
   v
-Cloud Run: ASP.NET Core API
+VPS: ASP.NET Core API (public HTTPS)
   |-- Firebase ID token validation
   |-- User / Gmail connection endpoints
   |-- Gmail OAuth callback
@@ -516,16 +529,16 @@ Cloud Run: ASP.NET Core API
   |-- Pub/Sub push endpoint
   |-- Device registration
   |
-  +--> Cloud SQL PostgreSQL
+  +--> VPS PostgreSQL
   |      users, gmail_accounts, messages, transactions,
   |      transaction_events, devices, notification_outbox
   |
-  +--> Secret Manager + Cloud KMS
+  +--> VPS secret files + envelope-encryption master key
   |
-  +--> Pub/Sub
+  +--> Google Cloud Pub/Sub (project cimmple-upi-monitor)
           |
           v
-      Cloud Run: .NET Worker
+      VPS: .NET Worker
         |-- Gmail watch renewal
         |-- Gmail history sync
         |-- message fetch/classification/parsing
@@ -533,11 +546,11 @@ Cloud Run: ASP.NET Core API
         |-- notification outbox dispatch
         |
         +--> Gmail API
-        +--> Cloud SQL PostgreSQL
+        +--> VPS PostgreSQL
         +--> Firebase Admin / FCM
-        +--> Cloud Tasks (where scheduled/retry execution is useful)
+        +--> PostgreSQL outbox / sync jobs
 
-Cloud Scheduler
+VPS scheduled jobs (systemd timers, cron, or equivalent)
   |-- watch renewal sweep
   |-- reconciliation sweep
   |-- cleanup/retention jobs
@@ -545,15 +558,24 @@ Cloud Scheduler
 
 ### 6.2 Deployment units
 
-1.  `upimonitor-api`: stateless ASP.NET Core API on Cloud Run.
-2.  `upimonitor-worker`: .NET Worker process on Cloud Run, consuming
+1.  `upimonitor-api`: stateless ASP.NET Core API on the VPS, behind
+    public HTTPS.
+2.  `upimonitor-worker`: .NET Worker process on the VPS, consuming
     durable work.
-3.  `upimonitor-db`: Cloud SQL PostgreSQL.
-4.  Pub/Sub topics/subscriptions for Gmail changes and internal work.
-5.  Cloud Scheduler jobs for periodic watch renewal and reconciliation.
-6.  Cloud Tasks for delayed/retried work if needed.
-7.  Firebase project for Authentication, FCM, Analytics, and
-    Crashlytics.
+3.  `upimonitor-db`: PostgreSQL on the VPS.
+4.  Pub/Sub topics/subscriptions in Google Cloud project
+    `cimmple-upi-monitor` for Gmail change notifications.
+5.  VPS scheduled jobs for periodic watch renewal and reconciliation.
+6.  PostgreSQL outbox/jobs for delayed or retried internal work.
+7.  Firebase project linked to `cimmple-upi-monitor` for
+    Authentication, FCM, Analytics, and Crashlytics.
+
+The public API host `https://api.payping.cimmple.com` must expose
+`/oauth/google/callback`, `/webhooks/google/pubsub`, `/api/v1`, and the
+health endpoints. The website host `https://payping.cimmple.com` remains
+the public product and legal site. Gmail `users.watch` requires the
+Pub/Sub topic to live in the same Google Cloud project that owns the
+OAuth client.
 
 Do not put long-running Gmail sync work inside the Pub/Sub HTTP request.
 The request handler should validate and durably enqueue work, then
@@ -561,11 +583,18 @@ respond.
 
 ------------------------------------------------------------------------
 
-## 7. Backend solution structure
+## 7. Repository and backend solution structure
 
-Use a modular monolith with clear dependency boundaries.
+This repository holds the backend and the native app. The public website
+at `https://payping.cimmple.com` stays outside this repository.
+
+Use a modular monolith with clear dependency boundaries. The native app
+talks to the API over HTTPS and does not reference backend projects.
 
 ``` text
+mobile/
+  React Native + TypeScript app
+
 src/
   UpiMonitor.Api/
     Controllers/
@@ -629,8 +658,7 @@ tests/
 
 deploy/
   docker/
-  terraform/
-  cloud-run/
+  vps/
 ```
 
 ### 7.1 Dependency rules
@@ -645,6 +673,8 @@ deploy/
     rules.
 -   Parsers return normalized extraction results and must not write to
     the database or send notifications.
+-   The `mobile/` app must not reference backend projects, store Gmail
+    refresh tokens, or connect to PostgreSQL.
 -   Use dependency injection; avoid service locator patterns.
 
 ### 7.2 Backend conventions
@@ -1250,19 +1280,25 @@ tests where infrastructure is available. 6. Build mobile TypeScript
 checks and tests. 7. Run dependency/security scanning. 8. Build
 container image.
 
-On release: 1. Build immutable container image. 2. Push to Artifact
-Registry. 3. Apply reviewed database migrations. 4. Deploy API and
-worker to staging. 5. Run smoke tests. 6. Require approval for
-production. 7. Deploy with gradual rollout where practical. 8. Verify
+On release: 1. Build immutable API and Worker artifacts or container
+images. 2. Copy them to the staging VPS. 3. Apply reviewed database
+migrations to staging PostgreSQL. 4. Deploy API and worker on the
+staging VPS. 5. Run smoke tests. 6. Require approval for production. 7.
+Deploy to the production VPS with a documented rollback path. 8. Verify
 health and key metrics.
 
 ### 16.3 Infrastructure as code
 
-Use Terraform for: - Cloud Run services and service accounts. - Cloud
-SQL. - Pub/Sub topics/subscriptions. - Cloud Tasks queues. - Cloud
-Scheduler jobs. - Secret Manager and KMS resources. - IAM bindings. -
-Artifact Registry. - Logging/monitoring/alerts. - Networking and
-database connectivity.
+Use Terraform, or an equivalent reviewed provisioning record, for Google
+Cloud resources that this product still needs: - Pub/Sub
+topics/subscriptions. - IAM bindings for Pub/Sub push and Gmail watch. -
+Firebase project linkage and mobile app registration. - Logging and
+alerts for the Google APIs that remain in use.
+
+VPS processes, PostgreSQL, TLS certificates, secret files, and the
+envelope-encryption master key are provisioned on the VPS and documented.
+They are not Cloud Run, Cloud SQL, Cloud KMS, or Secret Manager
+resources.
 
 No manual-only production resources. Document any unavoidable console
 setup, especially Google OAuth verification and Firebase/APNs
@@ -1270,16 +1306,17 @@ configuration.
 
 ### 16.4 Cost discipline
 
-For 10,000 users, start with managed services and modest sizing. Avoid
-Kubernetes, always-on large VMs, and premature microservices. Measure
+For 10,000 users, start with the existing VPS capacity and modest
+PostgreSQL sizing. Avoid Kubernetes and premature microservices. Keep
+Google Cloud usage limited to Gmail, Pub/Sub, Firebase, and FCM. Measure
 actual Gmail message volume, database storage, worker runtime, logs, and
 notification volume before scaling.
 
-The earlier planning estimate of roughly ₹11,700--25,500/month for core
-GCP infrastructure was indicative only and excluded GST, engineering,
-Google OAuth/security assessment, legal work, support, and other
-commercial costs. Recalculate using actual region, traffic, retention,
-and current pricing before committing a budget.
+Any earlier planning estimate for managed GCP hosting was indicative only
+and excluded GST, engineering, Google OAuth/security assessment, legal
+work, support, VPS hosting, and other commercial costs. Recalculate
+using actual region, traffic, retention, and current pricing before
+committing a budget.
 
 ------------------------------------------------------------------------
 
@@ -1306,7 +1343,7 @@ immediately; it can become the critical path.
 -   Backend Firebase token validation.
 -   OAuth connect-session and callback.
 -   State storage/validation.
--   Refresh-token KMS encryption.
+-   Refresh-token envelope encryption.
 -   Gmail connection status and disconnect.
 
 ### Sprint 2 --- Gmail ingestion foundation (Weeks 4--5)
@@ -1370,7 +1407,8 @@ The first release is not complete until all P0 criteria below pass:
 1.  User can sign in with Firebase Auth.
 2.  User can connect Gmail with explicit read-only consent.
 3.  OAuth state and callback are secure and tested.
-4.  Refresh token is encrypted with KMS-backed envelope encryption.
+4.  Refresh token is encrypted with envelope encryption using a VPS-held
+    master key.
 5.  User can disconnect Gmail.
 6.  Gmail watch is created and automatically renewed.
 7.  Pub/Sub push is authenticated and durably enqueued.
@@ -1470,8 +1508,8 @@ When generating code, follow these rules:
 4.  Do not put Gmail refresh tokens in React Native.
 5.  Do not use Firebase as the transaction database.
 6.  Do not add Supabase unless a later decision explicitly replaces
-    Cloud SQL after a documented security, residency, backup, and cost
-    review.
+    the VPS PostgreSQL database after a documented security, residency,
+    backup, and cost review.
 7.  Do not use a universal regex parser for all banks.
 8.  Do not use `double`/floating-point for money.
 9.  Do not overwrite event history when a refund/reversal/status email
@@ -1488,8 +1526,9 @@ When generating code, follow these rules:
 17. Add tests with every parser or business-rule change.
 18. Add migrations for schema changes; do not rely on `EnsureCreated` in
     production.
-19. Use service identities and ADC in Google Cloud; do not commit
-    service-account JSON keys.
+19. Do not commit service-account JSON keys. On the VPS, keep any
+    required Google credential files outside the repository with
+    restricted permissions.
 20. Keep secrets and environment-specific values out of source control.
 
 ### 20.1 Suggested implementation order
@@ -1497,9 +1536,9 @@ When generating code, follow these rules:
 Ask Cursor to implement in this order: 1. Solution skeleton,
 configuration, health endpoints, logging, CI. 2. Domain entities/enums
 and EF Core schema/migrations. 3. Firebase token validation and user
-provisioning. 4. OAuth state/connect-session/callback and KMS encryption
-abstraction. 5. Gmail API client and watch renewal. 6. Pub/Sub webhook
-and durable sync job. 7. History sync worker with
+provisioning. 4. OAuth state/connect-session/callback and envelope
+encryption abstraction. 5. Gmail API client and watch renewal. 6. Pub/Sub
+webhook and durable sync job. 7. History sync worker with
 pagination/checkpoint/recovery. 8. Parser abstractions, fixture harness,
 and one bank adapter at a time. 9. Transaction/event persistence and
 deduplication. 10. Transaction read APIs. 11. FCM device registration

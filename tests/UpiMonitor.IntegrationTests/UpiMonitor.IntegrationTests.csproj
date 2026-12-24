@@ -9,7 +9,9 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
       <PrivateAssets>all</PrivateAssets>
@@ -18,6 +20,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\UpiMonitor.Api\UpiMonitor.Api.csproj" />
+    <ProjectReference Include="..\..\src\UpiMonitor.Domain\UpiMonitor.Domain.csproj" />
+    <ProjectReference Include="..\..\src\UpiMonitor.Infrastructure\UpiMonitor.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\UpiMonitor.Worker\UpiMonitor.Worker.csproj" />
   </ItemGroup>
   <ItemGroup>
