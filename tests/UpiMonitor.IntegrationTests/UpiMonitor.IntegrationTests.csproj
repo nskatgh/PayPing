@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\UpiMonitor.Api\UpiMonitor.Api.csproj" />
+    <ProjectReference Include="..\..\src\UpiMonitor.Application\UpiMonitor.Application.csproj" />
     <ProjectReference Include="..\..\src\UpiMonitor.Domain\UpiMonitor.Domain.csproj" />
     <ProjectReference Include="..\..\src\UpiMonitor.Infrastructure\UpiMonitor.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\UpiMonitor.Worker\UpiMonitor.Worker.csproj" />

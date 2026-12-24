@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation and the Milestone 2 domain schema: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, and the initial PostgreSQL migration.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, and Milestone 3 Firebase authentication: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, the initial PostgreSQL migration, Firebase ID token validation, and user provisioning.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -85,6 +85,15 @@ Health endpoints:
 
 `/health/live` reports process health. `/health/ready` checks PostgreSQL connectivity.
 
+Authenticated API calls send a Firebase ID token:
+
+```http
+GET /api/v1/me
+Authorization: Bearer <firebase-id-token>
+```
+
+The API validates the token with the Firebase Admin SDK, derives the Firebase UID from the token, and creates the local user on first use. A client-supplied user ID is ignored.
+
 ## Current scope
 
 Included:
@@ -92,18 +101,18 @@ Included:
 - Modular monolith projects and dependency rules from `specs.md`
 - PostgreSQL/EF Core registration and the Milestone 2 domain schema
 - Initial migration for users, Gmail accounts, ingested messages, transactions, events, devices, outbox, and supporting tables
-- Configuration placeholders for later Firebase, Google OAuth, and Gmail settings
+- Firebase ID token validation and `GET /api/v1/me` user provisioning
+- Configuration for Firebase project `cimmple-upi-monitor`, plus placeholders for later Google OAuth and Gmail settings
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
 - GitHub Actions CI with a PostgreSQL service
 
 Not included yet:
 
-- Firebase authentication
 - Gmail OAuth, watch, Pub/Sub, token encryption
 - Parsers and bank adapters
 - React Native app
-- VPS production deployment
+- Remaining VPS production work after Milestone 3
 
 ## External setup
 
@@ -132,7 +141,7 @@ The current Google Cloud project name/ID is `cimmple-upi-monitor`. Confirm the e
 2. Enable Authentication and the sign-in providers the mobile app will use. Backend identity comes from Firebase ID tokens. Gmail OAuth remains a separate flow.
 3. Enable Cloud Messaging. For iOS, upload the APNs authentication key in Firebase project settings.
 4. Register Android and iOS apps when the React Native milestone starts. Keep `google-services.json` and `GoogleService-Info.plist` out of source control if they contain environment-specific values.
-5. Grant the VPS API and Worker processes permission to verify tokens and send FCM. Prefer ADC when the VPS can provide it; otherwise keep a server-side Admin SDK key outside git.
+5. Grant the VPS API and Worker processes permission to verify tokens and send FCM. ID token verification needs `Firebase:ProjectId`. Prefer ADC when the VPS can provide it; otherwise keep a server-side Admin SDK key outside git. FCM and revoked-token checks need those credentials.
 6. Do not send transaction payloads to Analytics or Crashlytics.
 
 ### Google OAuth and Gmail

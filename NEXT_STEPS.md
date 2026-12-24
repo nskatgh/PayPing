@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 2. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, and the initial PostgreSQL migration. There is still no mobile UI.
+This file is the operator checklist after Milestone 3. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, the initial PostgreSQL migration, Firebase ID token validation, and user provisioning. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -32,22 +32,23 @@ Done:
 - Support email: `contact@cimmple.com`
 - Public API host agreed: `https://api.payping.cimmple.com`
 - Native app location agreed: this repository, `mobile/`
+- Firebase project ID: `cimmple-upi-monitor`
+- Firebase Authentication enabled
+- Milestone 3 Firebase ID token validation and `GET /api/v1/me`
+- VPS production deploy of Milestone 3; `/api/v1/me` returns 401 without a token
 
 Not done:
 
-- Firebase authentication
 - Gmail OAuth, watch, Pub/Sub, token encryption
 - Parsers and bank adapters
 - Transaction APIs
 - Push notifications
 - React Native app
-- DNS, TLS, and VPS publish for `api.payping.cimmple.com`
-- VPS production deploy of this API/Worker
 - Privacy policy, terms, and Google OAuth verification
 
 There is no UI to open yet. Health endpoints return JSON only.
 
-The Google Auth Platform Audience page is in Testing, with 0 test users added so far. Confirm whether Firebase, the OAuth Web client, Gmail API, Data Access scopes, and Pub/Sub are already configured inside `cimmple-upi-monitor`. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. That DNS name does not exist yet.
+The Google Auth Platform Audience page is in Testing. Confirm whether the OAuth Web client, Gmail API, Data Access scopes, and Pub/Sub are already configured inside `cimmple-upi-monitor`. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`.
 
 ---
 
@@ -292,7 +293,7 @@ Firebase is for app-user identity and push. It is not the transaction database.
 
 1. Open [Firebase Console](https://console.firebase.google.com/).
 2. Add Firebase to `cimmple-upi-monitor` if it is not already linked.
-3. Record the Firebase project ID. The backend config placeholder is `Firebase:ProjectId`.
+3. Record the Firebase project ID. It is `cimmple-upi-monitor`. The backend config key is `Firebase:ProjectId`.
 
 ### 7.2 Authentication
 
@@ -301,10 +302,10 @@ Firebase is for app-user identity and push. It is not the transaction database.
 3. If Google sign-in is enabled for the app, that is **app login only**. It does not grant Gmail read access.
 4. Add authorized domains:
    - `localhost` for development
-   - your product domain later
+   - `payping.cimmple.com`
 5. Do not use Gmail OAuth tokens as app login credentials.
 
-The mobile app will send a Firebase ID token to the API. The API will validate that token server-side and derive the user ID from the token, never from a client-supplied user ID.
+The mobile app will send a Firebase ID token to the API. The API validates that token server-side and derives the user ID from the token, never from a client-supplied user ID. `GET /api/v1/me` is the first authenticated endpoint.
 
 ### 7.3 Cloud Messaging
 
@@ -478,7 +479,7 @@ Each milestone should restore, build, and pass tests before the next starts.
 | Milestone | What gets built | Accounts/settings needed first |
 | --- | --- | --- |
 | 2 | Domain entities, EF Core schema, migrations | Local Postgres only. Done in this increment |
-| 3 | Firebase ID token validation and user provisioning | Firebase Auth enabled; `Firebase:ProjectId` set |
+| 3 | Firebase ID token validation and user provisioning | Done in this increment. Firebase Auth enabled; `Firebase:ProjectId` set |
 | 4 | Gmail OAuth connect-session, callback, envelope encryption | OAuth Web client and VPS master key |
 | 5 | Gmail API client, watch create/renew, disconnect/revoke | Gmail API enabled; Pub/Sub topic in the OAuth project |
 | 6 | Authenticated Pub/Sub webhook and durable sync jobs | Push subscription and public VPS HTTPS URL, or a local tunnel |
@@ -505,7 +506,7 @@ Keep a private inventory. Do not commit secrets.
 - Google Cloud project number:
 - Product site: `https://payping.cimmple.com`
 - Public API hostname: `api.payping.cimmple.com`
-- Firebase project ID:
+- Firebase project ID: `cimmple-upi-monitor`
 - OAuth publishing status: Testing
 - OAuth client ID:
 - OAuth client secret location: VPS secret file path

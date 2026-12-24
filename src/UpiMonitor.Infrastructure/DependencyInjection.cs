@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using UpiMonitor.Application.Abstractions;
 using UpiMonitor.Application.Common.Options;
+using UpiMonitor.Infrastructure.Firebase;
 using UpiMonitor.Infrastructure.Persistence;
+using UpiMonitor.Infrastructure.Time;
 
 namespace UpiMonitor.Infrastructure;
 
@@ -28,6 +31,10 @@ public static class DependencyInjection
         }
 
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddSingleton<IClock, SystemClock>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddSingleton<FirebaseAppHost>();
+        services.AddSingleton<IFirebaseIdTokenVerifier, FirebaseAdminIdTokenVerifier>();
 
         return services;
     }
