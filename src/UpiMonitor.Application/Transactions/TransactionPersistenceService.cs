@@ -1,4 +1,5 @@
 using UpiMonitor.Application.Abstractions;
+using UpiMonitor.Application.Notifications;
 using UpiMonitor.Domain.Entities;
 using UpiMonitor.Domain.Enums;
 using UpiMonitor.Parsers;
@@ -8,15 +9,18 @@ namespace UpiMonitor.Application.Transactions;
 public sealed class TransactionPersistenceService : ITransactionPersistenceService
 {
     private readonly ITransactionRepository _transactions;
+    private readonly IDeviceRepository _devices;
     private readonly IEnvelopeEncryptor _encryptor;
     private readonly IClock _clock;
 
     public TransactionPersistenceService(
         ITransactionRepository transactions,
+        IDeviceRepository devices,
         IEnvelopeEncryptor encryptor,
         IClock clock)
     {
         _transactions = transactions;
+        _devices = devices;
         _encryptor = encryptor;
         _clock = clock;
     }
@@ -106,7 +110,72 @@ public sealed class TransactionPersistenceService : ITransactionPersistenceServi
             CreatedAt = now
         };
 
-        await _transactions.SaveAsync(transaction, transactionEvent, isNew, cancellationToken).ConfigureAwait(false);
+        var notificationType = NotificationCopy.TypeFor(parsedEvent.EventType, parsedEvent.Direction);
+        var devices = await _devices.ListActiveByUserIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
+        var outboxItems = CreateOutboxItems(
+            account.UserId,
+            transaction.Id,
+            transactionEvent.Id,
+            notificationType,
+            devices,
+            now);
+
+        await _transactions
+            .SaveAsync(transaction, transactionEvent, isNew, outboxItems, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static List<NotificationOutboxItem> CreateOutboxItems(
+        Guid userId,
+        Guid transactionId,
+        Guid transactionEventId,
+        string notificationType,
+        IReadOnlyList<Device> devices,
+        DateTimeOffset now)
+    {
+        if (devices.Count == 0)
+        {
+            return
+            [
+                CreateOutboxItem(userId, null, transactionId, transactionEventId, notificationType, now)
+            ];
+        }
+
+        return devices
+            .Select(device => CreateOutboxItem(
+                userId,
+                device.Id,
+                transactionId,
+                transactionEventId,
+                notificationType,
+                now))
+            .ToList();
+    }
+
+    private static NotificationOutboxItem CreateOutboxItem(
+        Guid userId,
+        Guid? deviceId,
+        Guid transactionId,
+        Guid transactionEventId,
+        string notificationType,
+        DateTimeOffset now)
+    {
+        var devicePart = deviceId?.ToString("N") ?? "none";
+        return new NotificationOutboxItem
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            DeviceId = deviceId,
+            TransactionId = transactionId,
+            TransactionEventId = transactionEventId,
+            NotificationType = notificationType,
+            DedupeKey = $"{transactionEventId:N}:{devicePart}:{notificationType}",
+            PayloadVersion = NotificationCopy.PayloadVersion,
+            Status = OutboxStatus.Pending,
+            AttemptCount = 0,
+            NextAttemptAt = now,
+            CreatedAt = now
+        };
     }
 
     private async Task<Transaction?> FindMatchAsync(

@@ -17,6 +17,7 @@ public class Program
         builder.Services.AddHostedService<GmailWatchRenewalWorker>();
         builder.Services.AddHostedService<GmailHistorySyncWorker>();
         builder.Services.AddHostedService<GmailReconciliationWorker>();
+        builder.Services.AddHostedService<NotificationDispatchWorker>();
 
         var app = builder.Build();
         app.UseUpiMonitorHostDefaults();

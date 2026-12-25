@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, Milestone 7 history sync, Milestone 8 parsers, Milestone 9 transaction persistence, and Milestone 10 transaction read APIs: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, and authenticated transaction list, detail, and dashboard summary APIs.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, Milestone 7 history sync, Milestone 8 parsers, Milestone 9 transaction persistence, Milestone 10 transaction read APIs, and Milestone 11 FCM notifications: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, authenticated transaction list, detail, and dashboard summary APIs, device registration, a durable notification outbox, and Worker FCM dispatch.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -146,6 +146,18 @@ Authorization: Bearer <firebase-id-token>
 
 The list is newest first, uses cursor pagination, and can filter by date range, credit/debit, status, bank, and search text. Detail includes linked events. Each response is scoped to the Firebase user from the token. Provenance is labeled as detected from bank email. Dashboard totals are detected/imported amounts, not account balances.
 
+Device registration:
+
+```http
+POST /api/v1/devices
+Authorization: Bearer <firebase-id-token>
+
+DELETE /api/v1/devices/{id}
+Authorization: Bearer <firebase-id-token>
+```
+
+The register endpoint stores an FCM token for the authenticated user. Lock-screen notification text stays minimal and does not include UPI IDs or full account numbers. The Worker writes a notification outbox row in the same database transaction as each persisted event, then sends FCM asynchronously with retry. Invalid tokens are deactivated.
+
 The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. After ingest, the Worker fetches message bodies only for parsing, classifies candidate bank mail, and runs HDFC, ICICI, and SBI adapters. Full bodies are not stored. High- and medium-confidence parsed events are stored as transactions and append-only events. Duplicate Gmail messages and matching UTR references do not create duplicate payments.
 
 ## Current scope
@@ -163,6 +175,7 @@ Included:
 - Email classification and HDFC, ICICI, and SBI UPI parser adapters
 - Transaction and event persistence with UTR and source-message deduplication
 - Authenticated transaction list, detail, and dashboard summary APIs
+- Device registration, notification outbox, and Worker FCM dispatch
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -172,7 +185,7 @@ Included:
 Not included yet:
 
 - React Native app
-- Remaining VPS production work after Milestone 10
+- Remaining VPS production work after Milestone 11
 
 ## External setup
 

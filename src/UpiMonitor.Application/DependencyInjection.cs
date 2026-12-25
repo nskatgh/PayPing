@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Auth;
 using UpiMonitor.Application.Gmail;
+using UpiMonitor.Application.Notifications;
 using UpiMonitor.Application.PubSub;
 using UpiMonitor.Application.Transactions;
 using UpiMonitor.Parsers;
@@ -23,6 +24,8 @@ public static class DependencyInjection
         services.AddScoped<IMessageParseService, MessageParseService>();
         services.AddScoped<ITransactionPersistenceService, TransactionPersistenceService>();
         services.AddScoped<ITransactionQueryService, TransactionQueryService>();
+        services.AddScoped<IDeviceService, DeviceService>();
+        services.AddScoped<INotificationDispatchService, NotificationDispatchService>();
         return services;
     }
 }

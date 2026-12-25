@@ -26,7 +26,12 @@ public interface ITransactionRepository
         DateTimeOffset? eventAt,
         CancellationToken cancellationToken);
 
-    Task SaveAsync(Transaction transaction, TransactionEvent transactionEvent, bool isNew, CancellationToken cancellationToken);
+    Task SaveAsync(
+        Transaction transaction,
+        TransactionEvent transactionEvent,
+        bool isNew,
+        IReadOnlyList<NotificationOutboxItem> outboxItems,
+        CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Transaction>> ListForUserAsync(
         Guid userId,

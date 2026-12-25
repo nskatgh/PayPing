@@ -308,6 +308,7 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
         Tokens = new FakeFirebaseTokenStore();
         Google = new FakeGoogleOAuthClient();
         Gmail = new FakeGmailApiClient();
+        Fcm = new FakeFcmSender();
     }
 
     public FakeFirebaseTokenStore Tokens { get; }
@@ -315,6 +316,8 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
     public FakeGoogleOAuthClient Google { get; }
 
     public FakeGmailApiClient Gmail { get; }
+
+    public FakeFcmSender Fcm { get; }
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
@@ -331,6 +334,7 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
             ReplaceSingleton<IFirebaseIdTokenVerifier>(services, Tokens.Verifier);
             ReplaceSingleton<IGoogleOAuthClient>(services, Google);
             ReplaceSingleton<IGmailApiClient>(services, Gmail);
+            ReplaceSingleton<IFcmSender>(services, Fcm);
         });
     }
 

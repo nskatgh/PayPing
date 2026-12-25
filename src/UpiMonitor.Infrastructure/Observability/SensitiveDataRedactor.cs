@@ -24,7 +24,9 @@ public static partial class SensitiveDataRedactor
         "upi_id",
         "counterparty_upi_id",
         "account_number",
-        "accountnumber"
+        "accountnumber",
+        "fcm_token",
+        "fcmtoken"
     };
 
     public static bool IsSensitiveKey(string? key)

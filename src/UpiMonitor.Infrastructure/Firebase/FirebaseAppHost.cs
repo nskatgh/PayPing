@@ -1,5 +1,6 @@
 using FirebaseAdmin;
 using FirebaseAdmin.Auth;
+using FirebaseAdmin.Messaging;
 
 namespace UpiMonitor.Infrastructure.Firebase;
 
@@ -10,6 +11,16 @@ internal sealed class FirebaseAppHost
 
     public FirebaseAuth GetAuth(string projectId)
     {
+        return FirebaseAuth.GetAuth(EnsureApp(projectId));
+    }
+
+    public FirebaseMessaging GetMessaging(string projectId)
+    {
+        return FirebaseMessaging.GetMessaging(EnsureApp(projectId));
+    }
+
+    private FirebaseApp EnsureApp(string projectId)
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectId);
 
         lock (_gate)
@@ -18,8 +29,7 @@ internal sealed class FirebaseAppHost
             {
                 ProjectId = projectId
             });
-
-            return FirebaseAuth.GetAuth(_app);
+            return _app;
         }
     }
 }

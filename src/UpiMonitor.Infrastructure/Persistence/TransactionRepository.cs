@@ -82,6 +82,7 @@ internal sealed class TransactionRepository : ITransactionRepository
         Transaction transaction,
         TransactionEvent transactionEvent,
         bool isNew,
+        IReadOnlyList<NotificationOutboxItem> outboxItems,
         CancellationToken cancellationToken)
     {
         if (isNew)
@@ -94,6 +95,11 @@ internal sealed class TransactionRepository : ITransactionRepository
         }
 
         _dbContext.TransactionEvents.Add(transactionEvent);
+        foreach (var outboxItem in outboxItems)
+        {
+            _dbContext.NotificationOutbox.Add(outboxItem);
+        }
+
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 

@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 10. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, and authenticated transaction read APIs. There is still no mobile UI.
+This file is the operator checklist after Milestone 11. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, and Worker FCM dispatch. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -55,10 +55,12 @@ Done:
 - Milestone 9 transaction and event persistence with deduplication
 - VPS production deploy of Milestone 9; Worker health confirmed
 - Milestone 10 authenticated transaction list, detail, and dashboard summary APIs
+- VPS production deploy of Milestone 10; unauthenticated `GET /api/v1/transactions` returns 401
+- Firebase Cloud Messaging enabled on `cimmple-upi-monitor`
+- Milestone 11 device registration, notification outbox, and Worker FCM dispatch
 
 Not done:
 
-- Push notifications
 - React Native app
 - Privacy policy, terms, and Google OAuth verification
 
@@ -562,4 +564,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 10 is implemented locally. Next is deploy of the API so `/api/v1/transactions`, `/api/v1/transactions/{id}`, and `/api/v1/dashboard/summary` are available. Keep Worker health on a private port. Do not publish `5081`. Milestone 11 is FCM device registration and the notification outbox.
+Milestone 11 is implemented locally. Next is deploy of API and Worker. The Worker must be updated because FCM dispatch runs there, and the Worker process needs Firebase project `cimmple-upi-monitor` plus credentials that can send FCM. Keep Worker health on a private port. Do not publish `5081`. After deploy, unauthenticated `POST /api/v1/devices` should return 401. Milestone 12 is the React Native app.
