@@ -50,6 +50,11 @@ internal sealed class FirebaseAdminIdTokenVerifier : IFirebaseIdTokenVerifier
             _logger.LogInformation(exception, "Firebase ID token verification failed.");
             return null;
         }
+        catch (ArgumentNullException exception)
+        {
+            _logger.LogError(exception, "Firebase Admin SDK is not configured for ID token verification.");
+            return null;
+        }
         catch (ArgumentException exception)
         {
             _logger.LogInformation(exception, "Firebase ID token verification rejected a malformed token.");

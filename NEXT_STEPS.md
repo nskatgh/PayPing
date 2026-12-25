@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 11. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, and Worker FCM dispatch. There is still no mobile UI.
+This file is the operator checklist after Milestone 12. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, and Worker FCM dispatch. The React Native app in `mobile/` has sign-in, Gmail connect, dashboard, transaction list/detail, settings, and notification-tap handling.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -58,13 +58,16 @@ Done:
 - VPS production deploy of Milestone 10; unauthenticated `GET /api/v1/transactions` returns 401
 - Firebase Cloud Messaging enabled on `cimmple-upi-monitor`
 - Milestone 11 device registration, notification outbox, and Worker FCM dispatch
+- Milestone 12 React Native screens and API integration in `mobile/`
 
 Not done:
 
-- React Native app
+- Android debug SHA-1 on the Firebase Android app, then a fresh `google-services.json`
+- iOS build on a Mac, plus APNs credentials in Firebase
+- Account deletion and notification preference APIs
 - Privacy policy, terms, and Google OAuth verification
 
-There is no UI to open yet. Health endpoints return JSON only.
+The Android app can be opened from `mobile/` after the Firebase config files are copied locally. Health endpoints still return JSON only.
 
 The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, bank emails can be parsed, and parsed events can be stored as transactions.
 
@@ -341,13 +344,14 @@ Do this when the React Native milestone starts, or earlier if you want the confi
 
 Android:
 
-- Package name: choose a stable ID, for example `com.yourcompany.upimonitor`
+- Package name: `com.cimmple.payping`
 - Download `google-services.json`
 - Keep it out of git if it contains environment-specific values
+- Add the debug SHA-1 and SHA-256 from `mobile/android/app/debug.keystore` (`alias androiddebugkey`) so Google Sign-In can issue an ID token. After adding fingerprints, download `google-services.json` again.
 
 iOS:
 
-- Bundle ID: same reverse-DNS style ID
+- Bundle ID: `com.cimmple.payping`
 - Download `GoogleService-Info.plist`
 - Keep it out of git if it contains environment-specific values
 
@@ -355,7 +359,7 @@ iOS:
 
 Keep any Admin SDK credential on the VPS, outside git. Do not commit a Firebase Admin SDK JSON key.
 
-The API and Worker need permission to verify ID tokens and send FCM messages.
+The API and Worker need permission to verify ID tokens and send FCM messages. ID token verification uses `Firebase:ProjectId` and Google public keys. Firebase Admin still requires a credential object at startup; the API uses Application Default Credentials when present. FCM send on the Worker requires ADC or a server-side Admin SDK key.
 
 ---
 
@@ -506,10 +510,10 @@ Each milestone should restore, build, and pass tests before the next starts.
 | 9 | Transaction/event persistence and deduplication | Milestone 2 schema |
 | 10 | Transaction read APIs | Authenticated API from Milestone 3 |
 | 11 | Device registration, notification outbox, FCM | Firebase Messaging and APNs for iOS |
-| 12 | React Native screens and API integration in `mobile/` | Firebase apps, Apple/Android project IDs |
+| 12 | React Native screens and API integration in `mobile/` | Done in this increment. Firebase apps and `com.cimmple.payping` |
 | 13 | Deletion, disconnect hardening, observability, backups, security review | VPS Postgres backups, monitoring |
 
-UI appears in Milestone 12, not before.
+UI starts in Milestone 12.
 
 ---
 
@@ -539,8 +543,8 @@ Keep a private inventory. Do not commit secrets.
 - Support email: `contact@cimmple.com`
 - Privacy policy URL: `https://payping.cimmple.com/privacy-policy/`
 - Terms URL: `https://payping.cimmple.com/terms-of-service/`
-- Android package name:
-- iOS bundle ID:
+- Android package name: `com.cimmple.payping`
+- iOS bundle ID: `com.cimmple.payping`
 - Apple Team ID:
 - APNs Key ID:
 
@@ -564,4 +568,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 11 is implemented locally. Next is deploy of API and Worker. The Worker must be updated because FCM dispatch runs there, and the Worker process needs Firebase project `cimmple-upi-monitor` plus credentials that can send FCM. Keep Worker health on a private port. Do not publish `5081`. After deploy, unauthenticated `POST /api/v1/devices` should return 401. Milestone 12 is the React Native app.
+Milestone 12 is implemented locally. Next is add the Android debug SHA-1 in Firebase, replace `google-services.json`, and run the app on a device or emulator. Keep `google-services.json` and `GoogleService-Info.plist` out of git. iOS still needs a Mac build and APNs. Milestone 13 is deletion, disconnect hardening, observability, backups, and security review.

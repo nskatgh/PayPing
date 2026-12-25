@@ -45,4 +45,5 @@ mobile/ios/Pods/
 mobile/ios/build/
 *.jks
 *.keystore
+!mobile/android/app/debug.keystore
 *.mobileprovision

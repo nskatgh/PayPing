@@ -1,10 +1,10 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, Milestone 7 history sync, Milestone 8 parsers, Milestone 9 transaction persistence, Milestone 10 transaction read APIs, and Milestone 11 FCM notifications: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, authenticated transaction list, detail, and dashboard summary APIs, device registration, a durable notification outbox, and Worker FCM dispatch.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend through Milestone 11 and the Milestone 12 React Native app: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, authenticated transaction list, detail, and dashboard summary APIs, device registration, a durable notification outbox, Worker FCM dispatch, and native screens for sign-in, Gmail connect, dashboard, transactions, and settings.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
-The API, Worker, and PostgreSQL are hosted on the product VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. The public product site is `https://payping.cimmple.com`. The native app and public API use `https://api.payping.cimmple.com`. The React Native app will live in this repository under `mobile/`. The website stays outside this repository.
+The API, Worker, and PostgreSQL are hosted on the product VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. The public product site is `https://payping.cimmple.com`. The native app and public API use `https://api.payping.cimmple.com`. The React Native app lives in this repository under `mobile/`. The website stays outside this repository.
 
 ## Prerequisites
 
@@ -158,6 +158,8 @@ Authorization: Bearer <firebase-id-token>
 
 The register endpoint stores an FCM token for the authenticated user. Lock-screen notification text stays minimal and does not include UPI IDs or full account numbers. The Worker writes a notification outbox row in the same database transaction as each persisted event, then sends FCM asynchronously with retry. Invalid tokens are deactivated.
 
+The React Native app in `mobile/` signs in with Firebase Google authentication, sends the Firebase ID token to the API, opens Gmail connect in the system browser, and registers an FCM token after sign-in. See `mobile/README.md` for local run steps. Keep `google-services.json` and `GoogleService-Info.plist` out of git.
+
 The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. After ingest, the Worker fetches message bodies only for parsing, classifies candidate bank mail, and runs HDFC, ICICI, and SBI adapters. Full bodies are not stored. High- and medium-confidence parsed events are stored as transactions and append-only events. Duplicate Gmail messages and matching UTR references do not create duplicate payments.
 
 ## Current scope
@@ -176,6 +178,7 @@ Included:
 - Transaction and event persistence with UTR and source-message deduplication
 - Authenticated transaction list, detail, and dashboard summary APIs
 - Device registration, notification outbox, and Worker FCM dispatch
+- React Native screens for sign-in, Gmail connect, dashboard, transactions, settings, and notification tap
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -184,8 +187,8 @@ Included:
 
 Not included yet:
 
-- React Native app
-- Remaining VPS production work after Milestone 11
+- Account deletion and notification preference APIs
+- Remaining VPS production work after Milestone 12
 
 ## External setup
 
@@ -214,7 +217,7 @@ The current Google Cloud project name/ID is `cimmple-upi-monitor`. Confirm the e
 2. Enable Authentication and the sign-in providers the mobile app will use. Backend identity comes from Firebase ID tokens. Gmail OAuth remains a separate flow.
 3. Enable Cloud Messaging. For iOS, upload the APNs authentication key in Firebase project settings.
 4. Register Android and iOS apps when the React Native milestone starts. Keep `google-services.json` and `GoogleService-Info.plist` out of source control if they contain environment-specific values.
-5. Grant the VPS API and Worker processes permission to verify tokens and send FCM. ID token verification needs `Firebase:ProjectId`. Prefer ADC when the VPS can provide it; otherwise keep a server-side Admin SDK key outside git. FCM and revoked-token checks need those credentials.
+5. Grant the VPS API and Worker processes permission to verify tokens and send FCM. ID token verification needs `Firebase:ProjectId`. Firebase Admin also requires a credential object at startup; the API uses Application Default Credentials when present. Prefer ADC when the VPS can provide it; otherwise keep a server-side Admin SDK key outside git. FCM and revoked-token checks need those credentials.
 6. Do not send transaction payloads to Analytics or Crashlytics.
 
 ### Google OAuth and Gmail
