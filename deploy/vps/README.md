@@ -46,6 +46,52 @@ https://api.payping.cimmple.com/health/ready
 
 Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping.cimmple.com`. That host is the website.
 
+## GitHub Actions FTP deploy
+
+The `ci` workflow builds and tests every push. On `main`, the same build job publishes the API and Worker once, then the deploy job uploads only files whose SHA-256 hash changed. API and Worker are deployed together from those artifacts.
+
+| App | FTP user | Remote folder |
+| --- | --- | --- |
+| API | `payping` | FTP home for that user |
+| Worker | `workerpayping` | FTP home for that user |
+
+Host: `108.181.155.217`
+
+Required GitHub repository secrets:
+
+- `VPS_FTP_API_PASSWORD`
+- `VPS_FTP_WORKER_PASSWORD`
+
+The workflow leaves the existing server `web.config` files in place so IIS environment variables stay on the VPS. It also leaves `logs/` and `migrate-initial.sql` untouched. Apply EF Core migrations separately; this FTP deploy copies application files only.
+
+Worker stays private. It runs as the Windows scheduled task `PayPing Background Worker`. GitHub Actions cannot run PowerShell on the VPS, so a local watcher task stops and starts that Worker around the FTP upload.
+
+Install the watcher once on the VPS. The Worker task starts `C:\PayPingSecrets\Start-PayPingWorker.ps1` and may have an empty WorkingDirectory. Find the folder that contains `UpiMonitor.Worker.dll`:
+
+```powershell
+Get-ChildItem -Path C:\ -Filter UpiMonitor.Worker.dll -Recurse -ErrorAction SilentlyContinue | Select-Object FullName
+```
+
+Then run the installer from the folder that contains the two `.ps1` files:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Install-PayPingWorkerDeployWatcher.ps1 -WorkerFolder "<folder that contains UpiMonitor.Worker.dll>"
+```
+
+Deploy order for Worker:
+
+1. Upload `deploy-stop-worker.flag`
+2. Watcher runs `Stop-ScheduledTask -TaskName "PayPing Background Worker"` and writes `deploy-worker-stopped.flag`
+3. Upload the new Worker files
+4. Upload `deploy-start-worker.flag`
+5. Watcher runs `Start-ScheduledTask -TaskName "PayPing Background Worker"`
+
+After deploy, only the public API health endpoints are checked.
+
+The first deploy writes `.deploy-manifest` on each FTP folder. Later deploys compare published file hashes with that manifest and upload only the changed files. If neither API nor Worker files changed, the VPS apps are left running.
+
+The current FileZilla endpoint accepts plain FTP. Prefer FTPS or SSH later if the server can enable it. Uploads use passive FTP with retries because FileZilla can drop the data socket during a first full publish.
+
 ## Other VPS rules
 
 - Apply EF Core migrations; do not use `EnsureCreated`.
