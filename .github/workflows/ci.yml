@@ -50,10 +50,10 @@ jobs:
         run: dotnet test UpiMonitor.sln --configuration Release --no-build --collect:"XPlat Code Coverage"
       - name: Publish API
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        run: dotnet publish src/UpiMonitor.Api/UpiMonitor.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/api
+        run: dotnet publish src/UpiMonitor.Api/UpiMonitor.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/api -p:DebugType=None -p:DebugSymbols=false
       - name: Publish Worker
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        run: dotnet publish src/UpiMonitor.Worker/UpiMonitor.Worker.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/worker
+        run: dotnet publish src/UpiMonitor.Worker/UpiMonitor.Worker.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/worker -p:DebugType=None -p:DebugSymbols=false
       - name: Upload publish artifacts
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4

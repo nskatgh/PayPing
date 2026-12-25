@@ -25,7 +25,7 @@ if [[ ! -d "$local_dir" ]]; then
 fi
 
 ftp_quote() {
-  curl --show-error --silent --max-time 60 --ftp-pasv \
+  curl --show-error --silent --max-time 20 --connect-timeout 15 --ftp-pasv \
     --user "${user}:${password}" \
     --quote "$1" \
     "ftp://${host}/" \
@@ -36,7 +36,7 @@ upload_once() {
   local source_file="$1"
   local remote_path="$2"
 
-  curl --fail --show-error --silent --max-time 120 --ftp-pasv --ftp-create-dirs \
+  curl --fail --show-error --silent --max-time 45 --connect-timeout 15 --ftp-pasv --ftp-create-dirs \
     --user "${user}:${password}" \
     --upload-file "$source_file" \
     "ftp://${host}/${remote_path}"
@@ -56,21 +56,21 @@ upload_file() {
   local remote_path="$2"
   local attempt
 
-  for attempt in 1 2 3 4 5 6; do
+  for attempt in 1 2 3 4; do
     if upload_once "$source_file" "$remote_path"; then
       echo "Uploaded ${remote_path}"
+      return 0
+    fi
+
+    echo "Upload failed for ${remote_path}; retrying." >&2
+    if rename_locked_file "$remote_path" && upload_once "$source_file" "$remote_path"; then
+      echo "Uploaded ${remote_path} after renaming the locked file"
       ftp_quote "DELE ${remote_path}.deployold" || true
       return 0
     fi
 
-    echo "Upload blocked for ${remote_path}; renaming the locked file and retrying." >&2
-    if rename_locked_file "$remote_path" && upload_once "$source_file" "$remote_path"; then
-      echo "Uploaded ${remote_path} after renaming the locked file"
-      return 0
-    fi
-
     echo "Retry ${attempt} for ${remote_path}" >&2
-    sleep $((attempt * 3))
+    sleep $((attempt * 2))
   done
 
   echo "Failed to upload ${remote_path}. The Worker process is still locking this file." >&2
@@ -80,7 +80,7 @@ upload_file() {
 should_skip() {
   local relative_path="$1"
   case "$relative_path" in
-    web.config|app_offline.htm|logs/*|migrate-initial.sql|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1|"$manifest_name")
+    web.config|app_offline.htm|logs/*|migrate-initial.sql|*.pdb|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1|"$manifest_name")
       return 0
       ;;
   esac
@@ -92,7 +92,7 @@ remote_hash_for() {
   awk -v path="$relative_path" '$2 == path { print $1 }' "$remote_manifest" | tail -n 1
 }
 
-if ! curl --fail --silent --max-time 30 --ftp-pasv \
+if ! curl --fail --silent --max-time 30 --connect-timeout 15 --ftp-pasv \
   --user "${user}:${password}" \
   "ftp://${host}/${manifest_name}" \
   --output "$remote_manifest"; then

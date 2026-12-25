@@ -20,7 +20,7 @@ ftp_upload() {
   local password="$2"
   local local_file="$3"
   local remote_file="$4"
-  curl --fail --show-error --max-time 30 --ftp-pasv \
+  curl --fail --show-error --silent --max-time 30 --connect-timeout 15 --ftp-pasv \
     --user "${user}:${password}" \
     --upload-file "$local_file" \
     "ftp://${host}/${remote_file}"
@@ -30,7 +30,7 @@ ftp_delete() {
   local user="$1"
   local password="$2"
   local remote_file="$3"
-  curl --show-error --max-time 30 --ftp-pasv \
+  curl --show-error --silent --max-time 30 --connect-timeout 15 --ftp-pasv \
     --user "${user}:${password}" \
     --quote "DELE ${remote_file}" \
     "ftp://${host}/" \
@@ -79,8 +79,8 @@ printf '%s\n' 'PayPing is deploying. Please retry in a minute.' > ./app_offline.
 printf '%s\n' 'stop' > ./deploy-stop-worker.flag
 printf '%s\n' 'start' > ./deploy-start-worker.flag
 
-curl --fail --show-error --max-time 30 --ftp-pasv --user "${api_user}:${api_password}" "ftp://${host}/" --output /dev/null
-curl --fail --show-error --max-time 30 --ftp-pasv --user "${worker_user}:${worker_password}" "ftp://${host}/" --output /dev/null
+curl --fail --show-error --silent --max-time 30 --connect-timeout 15 --ftp-pasv --user "${api_user}:${api_password}" "ftp://${host}/" --output /dev/null
+curl --fail --show-error --silent --max-time 30 --connect-timeout 15 --ftp-pasv --user "${worker_user}:${worker_password}" "ftp://${host}/" --output /dev/null
 
 if has_changes "$api_user" "$api_password" "$api_dir"; then
   api_changed=true

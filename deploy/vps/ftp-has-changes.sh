@@ -31,7 +31,7 @@ build_local_manifest() {
     relative_path="${relative_path#/}"
 
     case "$relative_path" in
-      web.config|app_offline.htm|logs/*|migrate-initial.sql|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1|"$manifest_name")
+      web.config|app_offline.htm|logs/*|migrate-initial.sql|*.pdb|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1|"$manifest_name")
         continue
         ;;
     esac
@@ -44,7 +44,7 @@ build_local_manifest() {
 
 build_local_manifest
 
-if ! curl --fail --silent --max-time 30 --ftp-pasv \
+if ! curl --fail --silent --max-time 30 --connect-timeout 15 --ftp-pasv \
   --user "${user}:${password}" \
   "ftp://${host}/${manifest_name}" \
   --output "$remote_manifest"; then
