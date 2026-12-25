@@ -15,11 +15,16 @@ public sealed class GmailController : ControllerBase
 {
     private readonly ICurrentUserService _currentUserService;
     private readonly IGmailOAuthService _gmailOAuthService;
+    private readonly IGmailConnectionService _gmailConnectionService;
 
-    public GmailController(ICurrentUserService currentUserService, IGmailOAuthService gmailOAuthService)
+    public GmailController(
+        ICurrentUserService currentUserService,
+        IGmailOAuthService gmailOAuthService,
+        IGmailConnectionService gmailConnectionService)
     {
         _currentUserService = currentUserService;
         _gmailOAuthService = gmailOAuthService;
+        _gmailConnectionService = gmailConnectionService;
     }
 
     [HttpPost("connect-sessions")]
@@ -60,6 +65,19 @@ public sealed class GmailController : ControllerBase
             .GetConnectionAsync(user.UserId, cancellationToken)
             .ConfigureAwait(false);
         return Ok(new GmailConnectionResponse(connection.Status, connection.GmailAddress, connection.GrantedScopes));
+    }
+
+    [HttpDelete("connection")]
+    public async Task<IActionResult> Disconnect(CancellationToken cancellationToken)
+    {
+        var user = await ResolveUserAsync(cancellationToken).ConfigureAwait(false);
+        if (user.Result is not null)
+        {
+            return user.Result;
+        }
+
+        await _gmailConnectionService.DisconnectAsync(user.UserId, cancellationToken).ConfigureAwait(false);
+        return NoContent();
     }
 
     private async Task<(Guid UserId, ActionResult? Result)> ResolveUserAsync(CancellationToken cancellationToken)

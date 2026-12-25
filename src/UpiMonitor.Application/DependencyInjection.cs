@@ -10,6 +10,8 @@ public static class DependencyInjection
     {
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IGmailOAuthService, GmailOAuthService>();
+        services.AddScoped<IGmailWatchService, GmailWatchService>();
+        services.AddScoped<IGmailConnectionService, GmailConnectionService>();
         return services;
     }
 }

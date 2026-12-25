@@ -25,6 +25,17 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<GmailAccount>> FindConnectedDueForWatchRenewalAsync(
+        DateTimeOffset renewIfExpiringBefore,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.GmailAccounts
+            .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && (account.WatchExpirationAt == null || account.WatchExpirationAt <= renewIfExpiringBefore))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public async Task SaveConnectedAccountAsync(GmailAccount account, bool isNew, CancellationToken cancellationToken)
     {
         if (isNew)
@@ -41,6 +52,20 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
             Id = Guid.NewGuid(),
             UserId = account.UserId,
             Action = "gmail.connected",
+            CreatedAt = _clock.UtcNow
+        });
+
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task SaveAccountAsync(GmailAccount account, string auditAction, CancellationToken cancellationToken)
+    {
+        _dbContext.GmailAccounts.Update(account);
+        _dbContext.AuditEvents.Add(new AuditEvent
+        {
+            Id = Guid.NewGuid(),
+            UserId = account.UserId,
+            Action = auditAction,
             CreatedAt = _clock.UtcNow
         });
 

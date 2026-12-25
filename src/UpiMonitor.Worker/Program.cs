@@ -1,6 +1,7 @@
 using UpiMonitor.Application;
 using UpiMonitor.Infrastructure;
 using UpiMonitor.Infrastructure.Observability;
+using UpiMonitor.Worker.Jobs;
 
 namespace UpiMonitor.Worker;
 
@@ -13,6 +14,7 @@ public class Program
 
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure(builder.Configuration);
+        builder.Services.AddHostedService<GmailWatchRenewalWorker>();
 
         var app = builder.Build();
         app.UseUpiMonitorHostDefaults();

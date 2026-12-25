@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, and Milestone 4 Gmail OAuth: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, and envelope encryption for refresh tokens.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, and Milestone 5 Gmail watch/disconnect: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, and disconnect/revoke.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -36,14 +36,16 @@ $env:ConnectionStrings__Postgres = "Host=localhost;Port=5432;Database=upimonitor
 
 You can also store the same value with user secrets on `UpiMonitor.Api` or `UpiMonitor.Worker`.
 
-Gmail OAuth also needs the client secret and a 32-byte master key. Keep both out of git:
+Gmail OAuth and watch renewal also need the client secret and a 32-byte master key. Keep both out of git:
 
 ```powershell
 dotnet user-secrets set "GoogleOAuth:ClientSecret" "<oauth-client-secret>" --project src/UpiMonitor.Api
 dotnet user-secrets set "TokenEncryption:MasterKey" "<base64-32-byte-key>" --project src/UpiMonitor.Api
+dotnet user-secrets set "GoogleOAuth:ClientSecret" "<oauth-client-secret>" --project src/UpiMonitor.Worker
+dotnet user-secrets set "TokenEncryption:MasterKey" "<base64-32-byte-key>" --project src/UpiMonitor.Worker
 ```
 
-On the VPS, prefer `GoogleOAuth__ClientSecret` and `TokenEncryption__MasterKeyPath` environment variables.
+On the VPS, prefer `GoogleOAuth__ClientSecret` and `TokenEncryption__MasterKeyPath` environment variables for both API and Worker.
 
 ## Apply migrations
 
@@ -112,10 +114,13 @@ Authorization: Bearer <firebase-id-token>
 GET /api/v1/gmail/connection
 Authorization: Bearer <firebase-id-token>
 
+DELETE /api/v1/gmail/connection
+Authorization: Bearer <firebase-id-token>
+
 GET /oauth/google/callback
 ```
 
-The connect-session endpoint returns a Google authorization URL. The callback is unauthenticated, validates single-use OAuth state, exchanges the code on the server, and stores the refresh token with envelope encryption.
+The connect-session endpoint returns a Google authorization URL. The callback is unauthenticated, validates single-use OAuth state, exchanges the code on the server, and stores the refresh token with envelope encryption. After a successful callback the API starts a Gmail watch on topic `projects/cimmple-upi-monitor/topics/gmail-watch`. Disconnect stops the watch, revokes the Google token, and clears the stored refresh token. The Worker renews watches that are due within 24 hours of expiration.
 
 ## Current scope
 
@@ -126,6 +131,7 @@ Included:
 - Initial migration for users, Gmail accounts, ingested messages, transactions, events, devices, outbox, and supporting tables
 - Firebase ID token validation and `GET /api/v1/me` user provisioning
 - Gmail OAuth connect-session, callback, connection status, and encrypted refresh-token storage
+- Gmail watch create/renew, disconnect/revoke, and Worker watch renewal
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -133,10 +139,10 @@ Included:
 
 Not included yet:
 
-- Gmail watch, Pub/Sub, history sync
+- Pub/Sub webhook and history sync
 - Parsers and bank adapters
 - React Native app
-- Remaining VPS production work after Milestone 4
+- Remaining VPS production work after Milestone 5
 
 ## External setup
 

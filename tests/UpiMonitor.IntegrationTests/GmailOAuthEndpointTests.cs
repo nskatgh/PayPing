@@ -131,6 +131,110 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
             Encoding.UTF8.GetString(account.EncryptedRefreshToken),
             StringComparison.Ordinal);
         Assert.Equal("v1", account.TokenKeyVersion);
+        Assert.Equal("history-1", account.LastHistoryId);
+        Assert.NotNull(account.WatchExpirationAt);
+        Assert.Equal(1, factory.Gmail.WatchCount);
+    }
+
+    [Fact]
+    public async Task Disconnect_requires_authentication()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = factory.CreateClient();
+
+        var response = await client.DeleteAsync("/api/v1/gmail/connection");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Disconnect_stops_watch_revokes_token_and_clears_connection()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "disconnect-token", firebaseUid);
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+
+        var disconnect = await client.DeleteAsync("/api/v1/gmail/connection");
+        var connectionResponse = await client.GetAsync("/api/v1/gmail/connection");
+        var connection = await connectionResponse.Content.ReadFromJsonAsync<ConnectionPayload>();
+
+        Assert.Equal(HttpStatusCode.NoContent, disconnect.StatusCode);
+        Assert.Equal("disconnected", connection?.Status);
+        Assert.Equal(1, factory.Gmail.StopCount);
+        Assert.Equal(1, factory.Google.RevokeCount);
+
+        await using var dbContext = CreateContext();
+        var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        var account = await dbContext.GmailAccounts.SingleAsync(entity => entity.UserId == user.Id);
+        Assert.Equal(GmailConnectionStatus.Disconnected, account.ConnectionStatus);
+        Assert.Null(account.EncryptedRefreshToken);
+        Assert.Null(account.WatchExpirationAt);
+    }
+
+    [Fact]
+    public async Task Watch_renewal_marks_reconnect_required_when_refresh_token_is_revoked()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "renew-token", firebaseUid);
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+
+        factory.Google.RefreshRevoked = true;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var watchService = scope.ServiceProvider.GetRequiredService<IGmailWatchService>();
+            await using var dbContext = CreateContext();
+            var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+            var account = await dbContext.GmailAccounts.SingleAsync(entity => entity.UserId == user.Id);
+            account.WatchExpirationAt = DateTimeOffset.UtcNow.AddHours(1);
+            await dbContext.SaveChangesAsync();
+            await watchService.RenewDueWatchesAsync(CancellationToken.None);
+        }
+
+        var connectionResponse = await client.GetAsync("/api/v1/gmail/connection");
+        var connection = await connectionResponse.Content.ReadFromJsonAsync<ConnectionPayload>();
+        Assert.Equal("reconnect_required", connection?.Status);
+    }
+
+    [Fact]
+    public async Task Watch_renewal_extends_expiration_for_due_connected_accounts()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "renew-ok-token", firebaseUid);
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        Assert.Equal(HttpStatusCode.OK, callback.StatusCode);
+
+        var renewedExpiration = DateTimeOffset.UtcNow.AddDays(7);
+        factory.Gmail.Expiration = renewedExpiration;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var watchService = scope.ServiceProvider.GetRequiredService<IGmailWatchService>();
+            await using var dbContext = CreateContext();
+            var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+            var account = await dbContext.GmailAccounts.SingleAsync(entity => entity.UserId == user.Id);
+            account.WatchExpirationAt = DateTimeOffset.UtcNow.AddHours(1);
+            await dbContext.SaveChangesAsync();
+            var renewed = await watchService.RenewDueWatchesAsync(CancellationToken.None);
+            Assert.True(renewed >= 1);
+        }
+
+        await using var verifyContext = CreateContext();
+        var verifiedUser = await verifyContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        var verifiedAccount = await verifyContext.GmailAccounts.SingleAsync(entity => entity.UserId == verifiedUser.Id);
+        Assert.Equal(GmailConnectionStatus.Connected, verifiedAccount.ConnectionStatus);
+        Assert.NotNull(verifiedAccount.WatchExpirationAt);
+        Assert.True(verifiedAccount.WatchExpirationAt > DateTimeOffset.UtcNow.AddDays(6));
+        Assert.Equal(2, factory.Gmail.WatchCount);
     }
 
     [Fact]
@@ -203,11 +307,14 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
         _connectionString = connectionString;
         Tokens = new FakeFirebaseTokenStore();
         Google = new FakeGoogleOAuthClient();
+        Gmail = new FakeGmailApiClient();
     }
 
     public FakeFirebaseTokenStore Tokens { get; }
 
     public FakeGoogleOAuthClient Google { get; }
+
+    public FakeGmailApiClient Gmail { get; }
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
@@ -218,10 +325,12 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("GoogleOAuth:RedirectUri", "http://localhost/oauth/google/callback");
         builder.UseSetting("TokenEncryption:MasterKey", _masterKey);
         builder.UseSetting("TokenEncryption:KeyVersion", "v1");
+        builder.UseSetting("Gmail:WatchTopic", "projects/cimmple-upi-monitor/topics/gmail-watch");
         builder.ConfigureServices(services =>
         {
             ReplaceSingleton<IFirebaseIdTokenVerifier>(services, Tokens.Verifier);
             ReplaceSingleton<IGoogleOAuthClient>(services, Google);
+            ReplaceSingleton<IGmailApiClient>(services, Gmail);
         });
     }
 
@@ -256,6 +365,47 @@ public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
     public Task<GoogleAccountIdentity> GetAccountIdentityAsync(string accessToken, CancellationToken cancellationToken)
     {
         return Task.FromResult(new GoogleAccountIdentity("google-subject-1", "gmail-user@example.com"));
+    }
+
+    public bool RefreshRevoked { get; set; }
+
+    public int RevokeCount { get; private set; }
+
+    public Task<string> RefreshAccessTokenAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        if (RefreshRevoked)
+        {
+            throw new GmailCredentialRevokedException();
+        }
+
+        return Task.FromResult("access-token");
+    }
+
+    public Task RevokeTokenAsync(string token, CancellationToken cancellationToken)
+    {
+        RevokeCount++;
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeGmailApiClient : IGmailApiClient
+{
+    public int WatchCount { get; private set; }
+
+    public int StopCount { get; private set; }
+
+    public DateTimeOffset Expiration { get; set; } = DateTimeOffset.UtcNow.AddDays(7);
+
+    public Task<GmailWatchResult> WatchAsync(string accessToken, string topicName, CancellationToken cancellationToken)
+    {
+        WatchCount++;
+        return Task.FromResult(new GmailWatchResult("history-1", Expiration));
+    }
+
+    public Task StopWatchAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        StopCount++;
+        return Task.CompletedTask;
     }
 }
 

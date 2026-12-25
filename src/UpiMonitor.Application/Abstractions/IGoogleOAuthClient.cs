@@ -13,4 +13,8 @@ public interface IGoogleOAuthClient
     Task<GoogleAccountIdentity> GetAccountIdentityAsync(
         string accessToken,
         CancellationToken cancellationToken);
+
+    Task<string> RefreshAccessTokenAsync(string refreshToken, CancellationToken cancellationToken);
+
+    Task RevokeTokenAsync(string token, CancellationToken cancellationToken);
 }

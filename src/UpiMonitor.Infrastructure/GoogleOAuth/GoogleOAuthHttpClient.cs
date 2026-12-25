@@ -79,6 +79,57 @@ internal sealed class GoogleOAuthHttpClient : IGoogleOAuthClient
         return new GoogleAccountIdentity(subject, email);
     }
 
+    public async Task<string> RefreshAccessTokenAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["refresh_token"] = refreshToken,
+            ["client_id"] = _options.ClientId,
+            ["client_secret"] = _options.ClientSecret,
+            ["grant_type"] = "refresh_token"
+        });
+
+        using var response = await _httpClient
+            .PostAsync("https://oauth2.googleapis.com/token", content, cancellationToken)
+            .ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Google token refresh failed with status {StatusCode}.", (int)response.StatusCode);
+            if (body.Contains("invalid_grant", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new GmailCredentialRevokedException();
+            }
+
+            throw new GoogleOAuthException();
+        }
+
+        var payload = JsonSerializer.Deserialize<GoogleTokenResponse>(body, SerializerOptions);
+        if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+        {
+            throw new GoogleOAuthException();
+        }
+
+        return payload.AccessToken;
+    }
+
+    public async Task RevokeTokenAsync(string token, CancellationToken cancellationToken)
+    {
+        using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["token"] = token
+        });
+
+        using var response = await _httpClient
+            .PostAsync("https://oauth2.googleapis.com/revoke", content, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            _logger.LogWarning("Google token revocation failed with status {StatusCode}.", (int)response.StatusCode);
+            throw new GoogleOAuthException();
+        }
+    }
+
     private async Task<string> GetSubjectAsync(string accessToken, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Abstractions;
 using UpiMonitor.Application.Common.Options;
 using UpiMonitor.Infrastructure.Firebase;
+using UpiMonitor.Infrastructure.Gmail;
 using UpiMonitor.Infrastructure.GoogleOAuth;
 using UpiMonitor.Infrastructure.Persistence;
 using UpiMonitor.Infrastructure.Security;
@@ -43,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IOAuthStateRepository, OAuthStateRepository>();
         services.AddScoped<IGmailAccountRepository, GmailAccountRepository>();
         services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
+        services.AddHttpClient<IGmailApiClient, GmailApiHttpClient>();
 
         return services;
     }

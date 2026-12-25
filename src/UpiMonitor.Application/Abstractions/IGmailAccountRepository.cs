@@ -6,7 +6,13 @@ public interface IGmailAccountRepository
 {
     Task<GmailAccount?> FindLatestByUserIdAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<GmailAccount>> FindConnectedDueForWatchRenewalAsync(
+        DateTimeOffset renewIfExpiringBefore,
+        CancellationToken cancellationToken);
+
     Task SaveConnectedAccountAsync(GmailAccount account, bool isNew, CancellationToken cancellationToken);
+
+    Task SaveAccountAsync(GmailAccount account, string auditAction, CancellationToken cancellationToken);
 
     Task AddConsentAsync(ConsentRecord consent, CancellationToken cancellationToken);
 }
