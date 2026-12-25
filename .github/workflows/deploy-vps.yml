@@ -43,7 +43,9 @@ jobs:
         run: |
           rm -f ./publish/api/web.config ./publish/worker/web.config
           printf '%s\n' 'PayPing is deploying. Please retry in a minute.' > ./app_offline.htm
-          chmod +x ./deploy/vps/ftp-upload.sh
+          printf '%s\n' 'stop' > ./deploy-stop-worker.flag
+          printf '%s\n' 'start' > ./deploy-start-worker.flag
+          chmod +x ./deploy/vps/ftp-upload.sh ./deploy/vps/wait-ftp-file.sh
 
       - name: Check FTP logins
         env:
@@ -60,22 +62,10 @@ jobs:
           curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
           sleep 10
 
-      - name: Take Worker offline
-        env:
-          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
-        run: |
-          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
-          sleep 20
-
       - name: Upload API
         env:
           API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
         run: ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_API_USER}" "${API_FTP_PASSWORD}" ./publish/api
-
-      - name: Upload Worker
-        env:
-          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
-        run: ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" ./publish/worker
 
       - name: Bring API online
         if: always()
@@ -84,12 +74,30 @@ jobs:
         run: |
           curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --quote "DELE app_offline.htm" "ftp://${VPS_FTP_HOST}/" --output /dev/null || true
 
-      - name: Bring Worker online
+      - name: Ask VPS to stop Worker scheduled task
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy-stop-worker.flag "ftp://${VPS_FTP_HOST}/deploy-stop-worker.flag"
+
+      - name: Wait until Worker scheduled task is stopped
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: ./deploy/vps/wait-ftp-file.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" "deploy-worker-stopped.flag"
+
+      - name: Upload Worker
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" ./publish/worker
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy/vps/Watch-PayPingWorkerDeploy.ps1 "ftp://${VPS_FTP_HOST}/Watch-PayPingWorkerDeploy.ps1"
+
+      - name: Ask VPS to start Worker scheduled task
         if: always()
         env:
           WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
         run: |
-          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --quote "DELE app_offline.htm" "ftp://${VPS_FTP_HOST}/" --output /dev/null || true
+          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy-start-worker.flag "ftp://${VPS_FTP_HOST}/deploy-start-worker.flag" || true
 
       - name: Check API health
         if: success()
