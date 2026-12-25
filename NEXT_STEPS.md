@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 5. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, and disconnect/revoke. There is still no mobile UI.
+This file is the operator checklist after Milestone 6. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, and durable sync jobs. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -45,10 +45,13 @@ Done:
 - Pub/Sub topic `gmail-watch` created; Gmail publisher grant completed
 - VPS production deploy of Milestone 5; unauthenticated `DELETE /api/v1/gmail/connection` returns 401
 - Worker health confirmed on the VPS
+- Pub/Sub push subscription `gmail-watch-push` created with authenticated push
+- Milestone 6 authenticated Pub/Sub webhook and durable sync-job enqueue
+- VPS production deploy of Milestone 6; unauthenticated `POST /webhooks/google/pubsub` returns 401
 
 Not done:
 
-- Pub/Sub webhook and history sync
+- History sync
 - Parsers and bank adapters
 - Transaction APIs
 - Push notifications
@@ -57,7 +60,7 @@ Not done:
 
 There is no UI to open yet. Health endpoints return JSON only.
 
-The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` exists with Gmail publish rights. The push subscription and webhook remain for Milestone 6. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed.
+The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed. History sync remains Milestone 7.
 
 ---
 
@@ -491,7 +494,7 @@ Each milestone should restore, build, and pass tests before the next starts.
 | 3 | Firebase ID token validation and user provisioning | Done in this increment. Firebase Auth enabled; `Firebase:ProjectId` set |
 | 4 | Gmail OAuth connect-session, callback, envelope encryption | Done in this increment. OAuth Web client and VPS master key |
 | 5 | Gmail API client, watch create/renew, disconnect/revoke | Done in this increment. Gmail API enabled; Pub/Sub topic in the OAuth project is required for live watch |
-| 6 | Authenticated Pub/Sub webhook and durable sync jobs | Push subscription and public VPS HTTPS URL, or a local tunnel |
+| 6 | Authenticated Pub/Sub webhook and durable sync jobs | Done in this increment. Push subscription `gmail-watch-push` and public API HTTPS |
 | 7 | History sync worker, checkpoints, recovery, reconciliation | Worker process and Gmail API |
 | 8 | Parser framework and first bank adapters | Consented/redacted sample emails for 3–5 banks |
 | 9 | Transaction/event persistence and deduplication | Milestone 2 schema |
@@ -555,4 +558,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 5 is published on the VPS. Next is Milestone 6: create the Pub/Sub push subscription to `https://api.payping.cimmple.com/webhooks/google/pubsub` and add the authenticated webhook. Keep Worker health on a private port. Do not publish `5081`.
+Milestone 6 is published on the VPS. Unauthenticated `POST /webhooks/google/pubsub` returns 401. Next is Milestone 7: history sync worker, checkpoints, recovery, and reconciliation. Keep Worker health on a private port. Do not publish `5081`. Confirm `PubSub:PushServiceAccountEmail` matches the push subscription service account. The extra pull subscription `gmail-watch-sub` is unused and can be deleted.

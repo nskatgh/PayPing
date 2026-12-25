@@ -6,6 +6,8 @@ public interface IGmailAccountRepository
 {
     Task<GmailAccount?> FindLatestByUserIdAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<GmailAccount?> FindConnectedByGmailAddressAsync(string gmailAddress, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<GmailAccount>> FindConnectedDueForWatchRenewalAsync(
         DateTimeOffset renewIfExpiringBefore,
         CancellationToken cancellationToken);

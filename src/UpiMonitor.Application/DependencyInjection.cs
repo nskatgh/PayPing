@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Auth;
 using UpiMonitor.Application.Gmail;
+using UpiMonitor.Application.PubSub;
 
 namespace UpiMonitor.Application;
 
@@ -12,6 +13,8 @@ public static class DependencyInjection
         services.AddScoped<IGmailOAuthService, GmailOAuthService>();
         services.AddScoped<IGmailWatchService, GmailWatchService>();
         services.AddScoped<IGmailConnectionService, GmailConnectionService>();
+        services.AddScoped<ISyncJobService, SyncJobService>();
+        services.AddScoped<IGmailPushService, GmailPushService>();
         return services;
     }
 }

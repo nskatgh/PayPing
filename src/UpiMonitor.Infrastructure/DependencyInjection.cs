@@ -7,6 +7,7 @@ using UpiMonitor.Infrastructure.Firebase;
 using UpiMonitor.Infrastructure.Gmail;
 using UpiMonitor.Infrastructure.GoogleOAuth;
 using UpiMonitor.Infrastructure.Persistence;
+using UpiMonitor.Infrastructure.PubSub;
 using UpiMonitor.Infrastructure.Security;
 using UpiMonitor.Infrastructure.Time;
 
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.Configure<GmailOptions>(configuration.GetSection(GmailOptions.SectionName));
         services.Configure<PublicUrlOptions>(configuration.GetSection(PublicUrlOptions.SectionName));
         services.Configure<TokenEncryptionOptions>(configuration.GetSection(TokenEncryptionOptions.SectionName));
+        services.Configure<PubSubOptions>(configuration.GetSection(PubSubOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString(PostgresConnectionName);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -43,6 +45,8 @@ public static class DependencyInjection
         services.AddSingleton<IEnvelopeEncryptor, AesGcmEnvelopeEncryptor>();
         services.AddScoped<IOAuthStateRepository, OAuthStateRepository>();
         services.AddScoped<IGmailAccountRepository, GmailAccountRepository>();
+        services.AddScoped<ISyncJobRepository, SyncJobRepository>();
+        services.AddSingleton<IPubSubPushTokenVerifier, GooglePubSubPushTokenVerifier>();
         services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
         services.AddHttpClient<IGmailApiClient, GmailApiHttpClient>();
 

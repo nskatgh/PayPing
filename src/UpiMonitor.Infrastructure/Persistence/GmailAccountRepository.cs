@@ -25,6 +25,15 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public Task<GmailAccount?> FindConnectedByGmailAddressAsync(string gmailAddress, CancellationToken cancellationToken)
+    {
+        var normalized = gmailAddress.Trim().ToLowerInvariant();
+        return _dbContext.GmailAccounts
+            .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && account.GmailAddress.ToLower() == normalized)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<GmailAccount>> FindConnectedDueForWatchRenewalAsync(
         DateTimeOffset renewIfExpiringBefore,
         CancellationToken cancellationToken)

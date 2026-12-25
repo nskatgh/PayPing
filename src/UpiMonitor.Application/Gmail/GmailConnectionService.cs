@@ -9,6 +9,7 @@ public sealed class GmailConnectionService : IGmailConnectionService
     private readonly IGoogleOAuthClient _googleOAuthClient;
     private readonly IGmailApiClient _gmailApiClient;
     private readonly IEnvelopeEncryptor _encryptor;
+    private readonly ISyncJobService _syncJobs;
     private readonly IClock _clock;
 
     public GmailConnectionService(
@@ -16,12 +17,14 @@ public sealed class GmailConnectionService : IGmailConnectionService
         IGoogleOAuthClient googleOAuthClient,
         IGmailApiClient gmailApiClient,
         IEnvelopeEncryptor encryptor,
+        ISyncJobService syncJobs,
         IClock clock)
     {
         _gmailAccounts = gmailAccounts;
         _googleOAuthClient = googleOAuthClient;
         _gmailApiClient = gmailApiClient;
         _encryptor = encryptor;
+        _syncJobs = syncJobs;
         _clock = clock;
     }
 
@@ -71,5 +74,6 @@ public sealed class GmailConnectionService : IGmailConnectionService
         account.ConnectionStatus = GmailConnectionStatus.Disconnected;
         account.UpdatedAt = _clock.UtcNow;
         await _gmailAccounts.SaveAccountAsync(account, "gmail.disconnected", cancellationToken).ConfigureAwait(false);
+        await _syncJobs.CancelPendingForAccountAsync(account.Id, cancellationToken).ConfigureAwait(false);
     }
 }

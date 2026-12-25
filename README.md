@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, and Milestone 5 Gmail watch/disconnect: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, and disconnect/revoke.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, and Milestone 6 Pub/Sub webhook: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, and durable sync jobs.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -120,7 +120,16 @@ Authorization: Bearer <firebase-id-token>
 GET /oauth/google/callback
 ```
 
-The connect-session endpoint returns a Google authorization URL. The callback is unauthenticated, validates single-use OAuth state, exchanges the code on the server, and stores the refresh token with envelope encryption. After a successful callback the API starts a Gmail watch on topic `projects/cimmple-upi-monitor/topics/gmail-watch`. Disconnect stops the watch, revokes the Google token, and clears the stored refresh token. The Worker renews watches that are due within 24 hours of expiration.
+The connect-session endpoint returns a Google authorization URL. The callback is unauthenticated, validates single-use OAuth state, exchanges the code on the server, and stores the refresh token with envelope encryption. After a successful callback the API starts a Gmail watch on topic `projects/cimmple-upi-monitor/topics/gmail-watch` and queues an initial sync job. Disconnect stops the watch, revokes the Google token, and clears the stored refresh token. The Worker renews watches that are due within 24 hours of expiration.
+
+Gmail mailbox changes arrive at:
+
+```http
+POST /webhooks/google/pubsub
+Authorization: Bearer <pubsub-oidc-token>
+```
+
+The webhook validates the Pub/Sub OIDC token, treats the notification as a change signal, and durably enqueues a sync job. History fetch is not done inside the webhook request.
 
 ## Current scope
 
@@ -132,6 +141,7 @@ Included:
 - Firebase ID token validation and `GET /api/v1/me` user provisioning
 - Gmail OAuth connect-session, callback, connection status, and encrypted refresh-token storage
 - Gmail watch create/renew, disconnect/revoke, and Worker watch renewal
+- Authenticated Pub/Sub webhook and durable sync-job enqueue
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -139,10 +149,9 @@ Included:
 
 Not included yet:
 
-- Pub/Sub webhook and history sync
-- Parsers and bank adapters
+- History sync, parsers, and bank adapters
 - React Native app
-- Remaining VPS production work after Milestone 5
+- Remaining VPS production work after Milestone 6
 
 ## External setup
 

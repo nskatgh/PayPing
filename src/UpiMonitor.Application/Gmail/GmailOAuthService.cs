@@ -14,6 +14,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
     private readonly IGmailAccountRepository _gmailAccounts;
     private readonly IGoogleOAuthClient _googleOAuthClient;
     private readonly IGmailWatchService _gmailWatchService;
+    private readonly ISyncJobService _syncJobs;
     private readonly IEnvelopeEncryptor _encryptor;
     private readonly IClock _clock;
     private readonly GoogleOAuthOptions _oauthOptions;
@@ -23,6 +24,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
         IGmailAccountRepository gmailAccounts,
         IGoogleOAuthClient googleOAuthClient,
         IGmailWatchService gmailWatchService,
+        ISyncJobService syncJobs,
         IEnvelopeEncryptor encryptor,
         IClock clock,
         IOptions<GoogleOAuthOptions> oauthOptions)
@@ -31,6 +33,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
         _gmailAccounts = gmailAccounts;
         _googleOAuthClient = googleOAuthClient;
         _gmailWatchService = gmailWatchService;
+        _syncJobs = syncJobs;
         _encryptor = encryptor;
         _clock = clock;
         _oauthOptions = oauthOptions.Value;
@@ -147,6 +150,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
 
         await _gmailAccounts.SaveConnectedAccountAsync(account, existing is null, cancellationToken).ConfigureAwait(false);
         await _gmailWatchService.TryStartWatchAsync(account, cancellationToken).ConfigureAwait(false);
+        await _syncJobs.EnqueueForAccountAsync(account.Id, cancellationToken).ConfigureAwait(false);
         return GmailOAuthCallbackResult.Success();
     }
 
