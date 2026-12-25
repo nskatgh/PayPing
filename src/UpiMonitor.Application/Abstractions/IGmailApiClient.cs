@@ -26,4 +26,9 @@ public interface IGmailApiClient
         string accessToken,
         string messageId,
         CancellationToken cancellationToken);
+
+    Task<GmailMessageContent?> GetMessageContentAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken);
 }

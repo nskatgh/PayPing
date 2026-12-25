@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 7. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, and Worker history sync with checkpoints, recovery, and reconciliation. There is still no mobile UI.
+This file is the operator checklist after Milestone 8. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, and bank-specific UPI parsers. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -50,10 +50,11 @@ Done:
 - VPS production deploy of Milestone 6; unauthenticated `POST /webhooks/google/pubsub` returns 401
 - Milestone 7 Gmail history sync worker, checkpoints, expired-history recovery, and reconciliation
 - VPS production deploy of Milestone 7; Worker health confirmed
+- Milestone 8 email classification and HDFC, ICICI, and SBI parser adapters
+- VPS production deploy of Milestone 8; Worker health confirmed
 
 Not done:
 
-- Parsers and bank adapters
 - Transaction APIs
 - Push notifications
 - React Native app
@@ -61,7 +62,7 @@ Not done:
 
 There is no UI to open yet. Health endpoints return JSON only.
 
-The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed and history sync can run.
+The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, and bank emails can be parsed.
 
 ---
 
@@ -559,4 +560,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 7 is published on the VPS. Worker health is confirmed. Keep Worker health on a private port. Do not publish `5081`. Confirm `PubSub:PushServiceAccountEmail` matches the push subscription service account. The extra pull subscription `gmail-watch-sub` is unused and can be deleted. After a mailbox is connected, `gmail_accounts.last_history_id` and `ingested_messages` rows should appear. Next is Milestone 8: parsers.
+Milestone 8 is published on the VPS. Worker health is confirmed. Keep Worker health on a private port. Do not publish `5081`. After a mailbox is connected, candidate bank messages should be marked `parsed` or `review_required` without storing full bodies. Next is Milestone 9: transaction persistence.

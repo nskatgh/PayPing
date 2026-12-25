@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Auth;
 using UpiMonitor.Application.Gmail;
 using UpiMonitor.Application.PubSub;
+using UpiMonitor.Parsers;
 
 namespace UpiMonitor.Application;
 
@@ -16,6 +17,9 @@ public static class DependencyInjection
         services.AddScoped<ISyncJobService, SyncJobService>();
         services.AddScoped<IGmailPushService, GmailPushService>();
         services.AddScoped<IGmailHistorySyncService, GmailHistorySyncService>();
+        services.AddSingleton(_ => ParserComposition.CreateDefaultRegistry());
+        services.AddSingleton<IMessageClassifier, MessageClassifier>();
+        services.AddScoped<IMessageParseService, MessageParseService>();
         return services;
     }
 }

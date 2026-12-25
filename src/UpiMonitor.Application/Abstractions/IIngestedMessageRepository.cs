@@ -1,4 +1,6 @@
 using UpiMonitor.Application.Gmail;
+using UpiMonitor.Domain.Entities;
+using UpiMonitor.Domain.Enums;
 
 namespace UpiMonitor.Application.Abstractions;
 
@@ -7,5 +9,18 @@ public interface IIngestedMessageRepository
     Task UpsertReceivedAsync(
         Guid gmailAccountId,
         GmailMessageMetadata metadata,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<IngestedMessage>> FindPendingParseAsync(
+        Guid gmailAccountId,
+        CancellationToken cancellationToken);
+
+    Task SaveParseResultAsync(
+        Guid messageId,
+        MessageClassification classification,
+        MessageProcessingStatus processingStatus,
+        string? parserName,
+        string? parserVersion,
+        string? failureCode,
         CancellationToken cancellationToken);
 }

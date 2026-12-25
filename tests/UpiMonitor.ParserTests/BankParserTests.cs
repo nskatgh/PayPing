@@ -1,0 +1,109 @@
+using UpiMonitor.Domain.Enums;
+using UpiMonitor.Parsers;
+using UpiMonitor.Parsers.Banks;
+
+namespace UpiMonitor.ParserTests;
+
+public sealed class BankParserTests
+{
+    [Fact]
+    public void Hdfc_parses_debit_credit_failed_refund_and_reversal()
+    {
+        var parser = new HdfcUpiEmailParser();
+
+        AssertEvent(parser, "hdfc-debit.txt", TransactionEventType.Debit, 900.00m, "merchant@upi");
+        AssertEvent(parser, "hdfc-credit.txt", TransactionEventType.Credit, 86.00m, "sender@upi");
+        AssertEvent(parser, "hdfc-failed.txt", TransactionEventType.Failed, 900.00m, null);
+        AssertEvent(parser, "hdfc-refund.txt", TransactionEventType.Refund, 150.00m, null);
+        AssertEvent(parser, "hdfc-reversal.txt", TransactionEventType.Reversal, 150.00m, null);
+    }
+
+    [Fact]
+    public void Hdfc_missing_utr_is_medium_confidence_and_unknown_upi_needs_review()
+    {
+        var parser = new HdfcUpiEmailParser();
+        var missingUtr = parser.Parse(Message("HDFC Bank <alerts@hdfcbank.net>", "UPI credit", Read("hdfc-missing-utr.txt")));
+        var unknown = parser.Parse(Message("HDFC Bank <alerts@hdfcbank.net>", "UPI mandate", Read("hdfc-unknown.txt")));
+
+        Assert.Equal(ParseConfidence.Medium, missingUtr.Confidence);
+        Assert.Contains("UTR was not present.", missingUtr.Warnings);
+        Assert.True(unknown.RequiresReview);
+        Assert.Empty(unknown.Events);
+    }
+
+    [Fact]
+    public void Icici_parses_debit_and_credit()
+    {
+        var parser = new IciciUpiEmailParser();
+
+        AssertEvent(parser, "icici-debit.txt", TransactionEventType.Debit, 250.00m, null, "ICICI Bank <alerts@icicibank.com>");
+        AssertEvent(parser, "icici-credit.txt", TransactionEventType.Credit, 2000.00m, null, "ICICI Bank <alerts@icicibank.com>");
+    }
+
+    [Fact]
+    public void Sbi_parses_debit_and_credit()
+    {
+        var parser = new SbiUpiEmailParser();
+
+        AssertEvent(parser, "sbi-debit.txt", TransactionEventType.Debit, 450.00m, null, "SBI <cbsalerts.sbi@alerts.sbi.co.in>");
+        AssertEvent(parser, "sbi-credit.txt", TransactionEventType.Credit, 500.00m, null, "SBI <cbsalerts.sbi@alerts.sbi.co.in>");
+    }
+
+    [Fact]
+    public void Registry_selects_bank_parser_and_classifier_ignores_other_senders()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var classifier = new MessageClassifier(registry);
+        var hdfc = Message("HDFC Bank <alerts@hdfcbank.net>", "UPI debit", Read("hdfc-debit.txt"));
+        var other = Message("Shop <noreply@store.example>", "Sale", "Thanks for shopping.");
+        var forwarded = Message("User <user@gmail.com>", "Fwd: UPI debit", Read("hdfc-debit.txt"));
+
+        Assert.Equal("hdfc-upi-email", registry.Select(hdfc)?.ParserName);
+        Assert.Equal(MessageClassification.Transaction, classifier.Classify(hdfc));
+        Assert.Equal(MessageClassification.NonTransaction, classifier.Classify(other));
+        Assert.Equal(MessageClassification.NonTransaction, classifier.Classify(forwarded));
+        Assert.Null(registry.Select(other));
+    }
+
+    [Fact]
+    public void Html_body_is_normalized_before_hdfc_parse()
+    {
+        var parser = new HdfcUpiEmailParser();
+        var html = "<html><body><p>Rs.900.00 has been debited from account **2732 to VPA merchant@upi MERCHANT NAME on 19-03-26.</p><p>Your UPI transaction reference number is 607849761732.</p></body></html>";
+        var result = parser.Parse(Message("HDFC Bank <alerts@hdfcbank.net>", "UPI debit", html));
+
+        Assert.Single(result.Events);
+        Assert.Equal(900.00m, result.Events[0].Amount);
+        Assert.Equal("INR", result.Events[0].Currency);
+    }
+
+    private static void AssertEvent(
+        ITransactionEmailParser parser,
+        string fixture,
+        TransactionEventType eventType,
+        decimal amount,
+        string? upiId,
+        string from = "HDFC Bank <alerts@hdfcbank.net>")
+    {
+        var result = parser.Parse(Message(from, "UPI alert", Read(fixture)));
+
+        Assert.Equal(MessageClassification.Transaction, result.Classification);
+        Assert.Single(result.Events);
+        Assert.Equal(eventType, result.Events[0].EventType);
+        Assert.Equal(amount, result.Events[0].Amount);
+        Assert.Equal("INR", result.Events[0].Currency);
+        Assert.Equal(upiId, result.Events[0].CounterpartyUpiId);
+        Assert.False(result.RequiresReview);
+    }
+
+    private static EmailMessage Message(string from, string subject, string body)
+    {
+        return new EmailMessage("msg-1", from, subject, body, DateTimeOffset.UtcNow);
+    }
+
+    private static string Read(string fixture)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture);
+        return File.ReadAllText(path);
+    }
+}

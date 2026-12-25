@@ -170,6 +170,42 @@ internal sealed class GmailApiHttpClient : IGmailApiClient
             ReadHeader(document.RootElement, "Subject"));
     }
 
+    public async Task<GmailMessageContent?> GetMessageContentAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken)
+    {
+        var url = "https://gmail.googleapis.com/gmail/v1/users/me/messages/"
+            + Uri.EscapeDataString(messageId)
+            + "?format=full";
+        using var request = CreateGet(url, accessToken);
+        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        EnsureSuccess(response, "messages.get");
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        var id = ReadString(document.RootElement, "id") ?? messageId;
+        DateTimeOffset? internalDate = null;
+        var internalDateRaw = ReadString(document.RootElement, "internalDate");
+        if (!string.IsNullOrWhiteSpace(internalDateRaw) && long.TryParse(internalDateRaw, out var internalDateMs))
+        {
+            internalDate = DateTimeOffset.FromUnixTimeMilliseconds(internalDateMs);
+        }
+
+        return new GmailMessageContent(
+            id,
+            ReadString(document.RootElement, "threadId"),
+            internalDate,
+            ReadHeader(document.RootElement, "From"),
+            ReadHeader(document.RootElement, "Subject"),
+            GmailMimeTextExtractor.Extract(document.RootElement));
+    }
+
     private async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         string operation,

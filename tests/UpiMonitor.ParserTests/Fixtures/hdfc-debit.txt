@@ -1,0 +1,1 @@
+Dear Customer, Rs.900.00 has been debited from account **2732 to VPA merchant@upi MERCHANT NAME on 19-03-26. Your UPI transaction reference number is 607849761732. If you did not authorize this transaction, please report it immediately.

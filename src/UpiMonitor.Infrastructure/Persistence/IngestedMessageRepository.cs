@@ -48,4 +48,42 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
 
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<IngestedMessage>> FindPendingParseAsync(
+        Guid gmailAccountId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.IngestedMessages
+            .Where(entity => entity.GmailAccountId == gmailAccountId
+                && entity.ProcessingStatus == MessageProcessingStatus.Received)
+            .OrderBy(entity => entity.CreatedAt)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task SaveParseResultAsync(
+        Guid messageId,
+        MessageClassification classification,
+        MessageProcessingStatus processingStatus,
+        string? parserName,
+        string? parserVersion,
+        string? failureCode,
+        CancellationToken cancellationToken)
+    {
+        var message = await _dbContext.IngestedMessages
+            .SingleOrDefaultAsync(entity => entity.Id == messageId, cancellationToken)
+            .ConfigureAwait(false);
+        if (message is null)
+        {
+            return;
+        }
+
+        message.Classification = classification;
+        message.ProcessingStatus = processingStatus;
+        message.ParserName = parserName;
+        message.ParserVersion = parserVersion;
+        message.FailureCode = failureCode;
+        message.ProcessedAt = _clock.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
 }

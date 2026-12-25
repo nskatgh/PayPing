@@ -36,8 +36,15 @@ public sealed class HistorySyncTests : IAsyncLifetime
             "msg-lookback",
             "thread-lookback",
             DateTimeOffset.UtcNow,
-            "HDFC <alerts@hdfcbank.example>",
-            "UPI credit");
+            "HDFC Bank <alerts@hdfcbank.net>",
+            "UPI txn alert");
+        factory.Gmail.Contents["msg-lookback"] = new GmailMessageContent(
+            "msg-lookback",
+            "thread-lookback",
+            DateTimeOffset.UtcNow,
+            "HDFC Bank <alerts@hdfcbank.net>",
+            "UPI txn alert",
+            "Dear Customer, Rs.86.00 is successfully credited to your account **2732 by VPA sender@upi TEST USER on 20-03-26. Your UPI transaction reference number is 607849761732.");
         using var client = CreateAuthenticatedClient(factory, "history-initial", firebaseUid);
         await ConnectGmailAsync(client);
 
@@ -54,10 +61,12 @@ public sealed class HistorySyncTests : IAsyncLifetime
         Assert.NotNull(account.LastSuccessfulSyncAt);
         Assert.Equal(SyncJobStatus.Succeeded, job.Status);
         Assert.Equal("msg-lookback", message.GmailMessageId);
-        Assert.Equal("hdfcbank.example", message.SenderDomain);
-        Assert.Equal(GmailMessageFingerprint.Hash("UPI credit"), message.SubjectFingerprint);
-        Assert.Equal(MessageClassification.Unknown, message.Classification);
-        Assert.Equal(MessageProcessingStatus.Received, message.ProcessingStatus);
+        Assert.Equal("hdfcbank.net", message.SenderDomain);
+        Assert.Equal(GmailMessageFingerprint.Hash("UPI txn alert"), message.SubjectFingerprint);
+        Assert.Equal(MessageClassification.Transaction, message.Classification);
+        Assert.Equal(MessageProcessingStatus.Parsed, message.ProcessingStatus);
+        Assert.Equal("hdfc-upi-email", message.ParserName);
+        Assert.Equal("1.0.0", message.ParserVersion);
         Assert.True(factory.Gmail.MessageListCount > 0);
         Assert.True(factory.Gmail.HistoryListCount > 0);
     }

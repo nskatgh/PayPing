@@ -11,6 +11,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
     private readonly ISyncJobRepository _syncJobs;
     private readonly IGmailAccountRepository _gmailAccounts;
     private readonly IIngestedMessageRepository _messages;
+    private readonly IMessageParseService _messageParseService;
     private readonly IGoogleOAuthClient _googleOAuthClient;
     private readonly IGmailApiClient _gmailApiClient;
     private readonly IEnvelopeEncryptor _encryptor;
@@ -22,6 +23,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
         ISyncJobRepository syncJobs,
         IGmailAccountRepository gmailAccounts,
         IIngestedMessageRepository messages,
+        IMessageParseService messageParseService,
         IGoogleOAuthClient googleOAuthClient,
         IGmailApiClient gmailApiClient,
         IEnvelopeEncryptor encryptor,
@@ -31,6 +33,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
         _syncJobs = syncJobs;
         _gmailAccounts = gmailAccounts;
         _messages = messages;
+        _messageParseService = messageParseService;
         _googleOAuthClient = googleOAuthClient;
         _gmailApiClient = gmailApiClient;
         _encryptor = encryptor;
@@ -151,14 +154,18 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
         {
             try
             {
-                return await SyncHistoryAsync(accessToken, account.Id, account.LastHistoryId, cancellationToken)
+                var historyId = await SyncHistoryAsync(accessToken, account.Id, account.LastHistoryId, cancellationToken)
                     .ConfigureAwait(false);
+                await _messageParseService.ParsePendingAsync(account, accessToken, cancellationToken).ConfigureAwait(false);
+                return historyId;
             }
             catch (GmailHistoryExpiredException)
             {
                 await RecoverLookbackAsync(accessToken, account.Id, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        await _messageParseService.ParsePendingAsync(account, accessToken, cancellationToken).ConfigureAwait(false);
 
         var profile = await _gmailApiClient.GetProfileAsync(accessToken, cancellationToken).ConfigureAwait(false);
         return profile.HistoryId;

@@ -422,6 +422,8 @@ public sealed class FakeGmailApiClient : IGmailApiClient
 
     public Dictionary<string, GmailMessageMetadata> Messages { get; } = new(StringComparer.Ordinal);
 
+    public Dictionary<string, GmailMessageContent> Contents { get; } = new(StringComparer.Ordinal);
+
     public int HistoryListCount { get; private set; }
 
     public int MessageListCount { get; private set; }
@@ -479,6 +481,38 @@ public sealed class FakeGmailApiClient : IGmailApiClient
 
         return Task.FromResult<GmailMessageMetadata?>(
             new GmailMessageMetadata(messageId, "thread-1", DateTimeOffset.UtcNow, "Bank <alerts@bank.example>", "UPI credit"));
+    }
+
+    public Task<GmailMessageContent?> GetMessageContentAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken)
+    {
+        if (Contents.TryGetValue(messageId, out var content))
+        {
+            return Task.FromResult<GmailMessageContent?>(content);
+        }
+
+        if (Messages.TryGetValue(messageId, out var metadata))
+        {
+            return Task.FromResult<GmailMessageContent?>(
+                new GmailMessageContent(
+                    metadata.MessageId,
+                    metadata.ThreadId,
+                    metadata.InternalDate,
+                    metadata.From,
+                    metadata.Subject,
+                    metadata.Subject ?? string.Empty));
+        }
+
+        return Task.FromResult<GmailMessageContent?>(
+            new GmailMessageContent(
+                messageId,
+                "thread-1",
+                DateTimeOffset.UtcNow,
+                "Bank <alerts@bank.example>",
+                "UPI credit",
+                "UPI credit"));
     }
 }
 
