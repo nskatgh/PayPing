@@ -96,4 +96,141 @@ internal sealed class TransactionRepository : ITransactionRepository
         _dbContext.TransactionEvents.Add(transactionEvent);
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<Transaction>> ListForUserAsync(
+        Guid userId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        TransactionDirection? direction,
+        TransactionStatus? status,
+        string? bank,
+        string? search,
+        DateTimeOffset? cursorSortAt,
+        Guid? cursorId,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var query = ApplyUserFilters(_dbContext.Transactions.AsNoTracking(), userId, from, to, direction, status, bank, search);
+
+        if (cursorSortAt is not null && cursorId is not null)
+        {
+            var sortAt = cursorSortAt.Value;
+            var id = cursorId.Value;
+            query = query.Where(entity =>
+                (entity.TransactionAt ?? entity.FirstDetectedAt) < sortAt
+                || ((entity.TransactionAt ?? entity.FirstDetectedAt) == sortAt && entity.Id < id));
+        }
+
+        return await query
+            .OrderByDescending(entity => entity.TransactionAt ?? entity.FirstDetectedAt)
+            .ThenByDescending(entity => entity.Id)
+            .Take(take)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public Task<Transaction?> GetByIdForUserAsync(Guid userId, Guid transactionId, CancellationToken cancellationToken)
+    {
+        return _dbContext.Transactions
+            .AsNoTracking()
+            .Include(entity => entity.Events)
+            .ThenInclude(entity => entity.SourceMessage)
+            .FirstOrDefaultAsync(
+                entity => entity.UserId == userId && entity.Id == transactionId,
+                cancellationToken);
+    }
+
+    public async Task<DashboardTotals> SummarizeForUserAsync(
+        Guid userId,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken)
+    {
+        var query = ApplyUserFilters(
+            _dbContext.Transactions.AsNoTracking(),
+            userId,
+            from,
+            to,
+            direction: null,
+            status: null,
+            bank: null,
+            search: null);
+
+        var creditTotal = await query
+            .Where(entity => entity.Direction == TransactionDirection.Credit)
+            .SumAsync(entity => entity.Amount ?? 0m, cancellationToken)
+            .ConfigureAwait(false);
+        var debitTotal = await query
+            .Where(entity => entity.Direction == TransactionDirection.Debit)
+            .SumAsync(entity => entity.Amount ?? 0m, cancellationToken)
+            .ConfigureAwait(false);
+        var creditCount = await query
+            .CountAsync(entity => entity.Direction == TransactionDirection.Credit, cancellationToken)
+            .ConfigureAwait(false);
+        var debitCount = await query
+            .CountAsync(entity => entity.Direction == TransactionDirection.Debit, cancellationToken)
+            .ConfigureAwait(false);
+
+        return new DashboardTotals(creditTotal, debitTotal, creditCount, debitCount);
+    }
+
+    private static IQueryable<Transaction> ApplyUserFilters(
+        IQueryable<Transaction> query,
+        Guid userId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        TransactionDirection? direction,
+        TransactionStatus? status,
+        string? bank,
+        string? search)
+    {
+        query = query.Where(entity => entity.UserId == userId);
+
+        if (from is not null)
+        {
+            query = query.Where(entity => (entity.TransactionAt ?? entity.FirstDetectedAt) >= from.Value);
+        }
+
+        if (to is not null)
+        {
+            query = query.Where(entity => (entity.TransactionAt ?? entity.FirstDetectedAt) <= to.Value);
+        }
+
+        if (direction is not null)
+        {
+            query = query.Where(entity => entity.Direction == direction.Value);
+        }
+
+        if (status is not null)
+        {
+            query = query.Where(entity => entity.CurrentStatus == status.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(bank))
+        {
+            var bankName = bank.Trim();
+            query = query.Where(entity => entity.BankName != null && EF.Functions.ILike(entity.BankName, bankName));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            var pattern = $"%{term}%";
+            if (decimal.TryParse(term, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var amount))
+            {
+                query = query.Where(entity =>
+                    entity.Amount == amount
+                    || (entity.CounterpartyName != null && EF.Functions.ILike(entity.CounterpartyName, pattern))
+                    || (entity.UtrReference != null && EF.Functions.ILike(entity.UtrReference, pattern)));
+            }
+            else
+            {
+                query = query.Where(entity =>
+                    (entity.CounterpartyName != null && EF.Functions.ILike(entity.CounterpartyName, pattern))
+                    || (entity.UtrReference != null && EF.Functions.ILike(entity.UtrReference, pattern)));
+            }
+        }
+
+        return query;
+    }
 }

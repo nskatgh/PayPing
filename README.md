@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, Milestone 7 history sync, Milestone 8 parsers, and Milestone 9 transaction persistence: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, and transaction/event persistence with deduplication.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, Milestone 7 history sync, Milestone 8 parsers, Milestone 9 transaction persistence, and Milestone 10 transaction read APIs: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, and authenticated transaction list, detail, and dashboard summary APIs.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -131,6 +131,21 @@ Authorization: Bearer <pubsub-oidc-token>
 
 The webhook validates the Pub/Sub OIDC token, treats the notification as a change signal, and durably enqueues a sync job. History fetch is not done inside the webhook request.
 
+Authenticated transaction reads:
+
+```http
+GET /api/v1/transactions
+Authorization: Bearer <firebase-id-token>
+
+GET /api/v1/transactions/{id}
+Authorization: Bearer <firebase-id-token>
+
+GET /api/v1/dashboard/summary
+Authorization: Bearer <firebase-id-token>
+```
+
+The list is newest first, uses cursor pagination, and can filter by date range, credit/debit, status, bank, and search text. Detail includes linked events. Each response is scoped to the Firebase user from the token. Provenance is labeled as detected from bank email. Dashboard totals are detected/imported amounts, not account balances.
+
 The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. After ingest, the Worker fetches message bodies only for parsing, classifies candidate bank mail, and runs HDFC, ICICI, and SBI adapters. Full bodies are not stored. High- and medium-confidence parsed events are stored as transactions and append-only events. Duplicate Gmail messages and matching UTR references do not create duplicate payments.
 
 ## Current scope
@@ -147,6 +162,7 @@ Included:
 - Worker history sync, checkpoints, expired-history recovery, and reconciliation
 - Email classification and HDFC, ICICI, and SBI UPI parser adapters
 - Transaction and event persistence with UTR and source-message deduplication
+- Authenticated transaction list, detail, and dashboard summary APIs
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -155,7 +171,6 @@ Included:
 
 Not included yet:
 
-- Transaction read APIs
 - React Native app
 - Remaining VPS production work after Milestone 10
 

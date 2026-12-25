@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 9. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, and transaction/event persistence. There is still no mobile UI.
+This file is the operator checklist after Milestone 10. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, and authenticated transaction read APIs. There is still no mobile UI.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -54,10 +54,10 @@ Done:
 - VPS production deploy of Milestone 8; Worker health confirmed
 - Milestone 9 transaction and event persistence with deduplication
 - VPS production deploy of Milestone 9; Worker health confirmed
+- Milestone 10 authenticated transaction list, detail, and dashboard summary APIs
 
 Not done:
 
-- Transaction APIs
 - Push notifications
 - React Native app
 - Privacy policy, terms, and Google OAuth verification
@@ -562,4 +562,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 9 is deployed on the VPS and Worker health is confirmed. Keep Worker health on a private port. Do not publish `5081`. A connected mailbox should now create `transactions` and `transaction_events` rows for parsed bank emails. Milestone 10 is transaction read APIs.
+Milestone 10 is implemented locally. Next is deploy of the API so `/api/v1/transactions`, `/api/v1/transactions/{id}`, and `/api/v1/dashboard/summary` are available. Keep Worker health on a private port. Do not publish `5081`. Milestone 11 is FCM device registration and the notification outbox.

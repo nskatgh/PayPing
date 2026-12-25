@@ -183,6 +183,8 @@ public sealed class AuthenticatedApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("ConnectionStrings:Postgres", _connectionString);
         builder.UseSetting("Firebase:ProjectId", "cimmple-upi-monitor");
+        builder.UseSetting("TokenEncryption:MasterKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
+        builder.UseSetting("TokenEncryption:KeyVersion", "v1");
         builder.ConfigureServices(services =>
         {
             var existing = services.Where(descriptor => descriptor.ServiceType == typeof(IFirebaseIdTokenVerifier)).ToList();

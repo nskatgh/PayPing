@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddSingleton<IMessageClassifier, MessageClassifier>();
         services.AddScoped<IMessageParseService, MessageParseService>();
         services.AddScoped<ITransactionPersistenceService, TransactionPersistenceService>();
+        services.AddScoped<ITransactionQueryService, TransactionQueryService>();
         return services;
     }
 }
