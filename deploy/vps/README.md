@@ -48,7 +48,7 @@ Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping
 
 ## GitHub Actions FTP deploy
 
-The `ci` workflow builds and tests every push. On `main`, the same workflow then publishes the API and Worker and uploads only files whose SHA-256 hash changed.
+The `ci` workflow builds and tests every push. On `main`, the same build job publishes the API and Worker once, then the deploy job uploads only files whose SHA-256 hash changed. API and Worker are deployed together from those artifacts.
 
 | App | FTP user | Remote folder |
 | --- | --- | --- |
