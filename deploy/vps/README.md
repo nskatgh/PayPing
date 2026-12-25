@@ -46,6 +46,26 @@ https://api.payping.cimmple.com/health/ready
 
 Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping.cimmple.com`. That host is the website.
 
+## GitHub Actions FTP deploy
+
+Pushes to `main` publish the API and Worker, then upload them over FTP to the Windows IIS folders.
+
+| App | FTP user | Remote folder |
+| --- | --- | --- |
+| API | `payping` | FTP home for that user |
+| Worker | `workerpayping` | FTP home for that user |
+
+Host: `108.181.155.217`
+
+Required GitHub repository secrets:
+
+- `VPS_FTP_API_PASSWORD`
+- `VPS_FTP_WORKER_PASSWORD`
+
+The workflow leaves the existing server `web.config` files in place so IIS environment variables stay on the VPS. It also leaves `logs/` and `migrate-initial.sql` untouched. Apply EF Core migrations separately; this FTP deploy copies application files only.
+
+The current FileZilla endpoint accepts plain FTP. Prefer FTPS or SSH later if the server can enable it.
+
 ## Other VPS rules
 
 - Apply EF Core migrations; do not use `EnsureCreated`.

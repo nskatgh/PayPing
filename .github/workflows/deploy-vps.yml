@@ -1,0 +1,125 @@
+name: deploy-vps
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  VPS_FTP_HOST: 108.181.155.217
+  VPS_FTP_API_USER: payping
+  VPS_FTP_WORKER_USER: workerpayping
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore UpiMonitor.sln
+
+      - name: Build
+        run: dotnet build UpiMonitor.sln --configuration Release --no-restore
+
+      - name: Publish API
+        run: dotnet publish src/UpiMonitor.Api/UpiMonitor.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/api
+
+      - name: Publish Worker
+        run: dotnet publish src/UpiMonitor.Worker/UpiMonitor.Worker.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/worker
+
+      - name: Keep existing IIS web.config files
+        run: |
+          rm -f ./publish/api/web.config ./publish/worker/web.config
+          printf '%s\n' 'PayPing is deploying. Please retry in a minute.' > ./app_offline.htm
+
+      - name: Check FTP logins
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" "ftp://${VPS_FTP_HOST}/" --output /dev/null
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" "ftp://${VPS_FTP_HOST}/" --output /dev/null
+
+      - name: Take API offline
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
+          sleep 8
+
+      - name: Take Worker offline
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
+          sleep 8
+
+      - name: Upload API
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ env.VPS_FTP_HOST }}
+          username: ${{ env.VPS_FTP_API_USER }}
+          password: ${{ secrets.VPS_FTP_API_PASSWORD }}
+          protocol: ftp
+          local-dir: ./publish/api/
+          server-dir: ./
+          timeout: 120000
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            web.config
+            logs/**
+            migrate-initial.sql
+            app_offline.htm
+
+      - name: Upload Worker
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ env.VPS_FTP_HOST }}
+          username: ${{ env.VPS_FTP_WORKER_USER }}
+          password: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+          protocol: ftp
+          local-dir: ./publish/worker/
+          server-dir: ./
+          timeout: 120000
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            web.config
+            logs/**
+            app_offline.htm
+
+      - name: Bring API online
+        if: always()
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: |
+          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --quote "DELE app_offline.htm" "ftp://${VPS_FTP_HOST}/" --output /dev/null || true
+
+      - name: Bring Worker online
+        if: always()
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --quote "DELE app_offline.htm" "ftp://${VPS_FTP_HOST}/" --output /dev/null || true
+
+      - name: Check API health
+        if: success()
+        run: |
+          sleep 10
+          curl --fail --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "https://api.payping.cimmple.com/health/live"
+          curl --fail --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "https://api.payping.cimmple.com/health/ready"

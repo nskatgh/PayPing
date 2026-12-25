@@ -150,6 +150,7 @@ Included:
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
 - GitHub Actions CI with a PostgreSQL service
+- GitHub Actions FTP deploy of the API and Worker to the Windows VPS
 
 Not included yet:
 
