@@ -150,7 +150,7 @@ Included:
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
 - GitHub Actions CI with a PostgreSQL service
-- GitHub Actions FTP deploy of the API and Worker to the Windows VPS
+- The same GitHub Actions workflow deploys changed API and Worker files to the Windows VPS after `main` builds pass
 
 Not included yet:
 

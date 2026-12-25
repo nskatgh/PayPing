@@ -10,6 +10,14 @@ host="$1"
 user="$2"
 password="$3"
 local_dir="$4"
+manifest_name=".deploy-manifest"
+remote_manifest="$(mktemp)"
+local_manifest="$(mktemp)"
+
+cleanup() {
+  rm -f "$remote_manifest" "$local_manifest"
+}
+trap cleanup EXIT
 
 if [[ ! -d "$local_dir" ]]; then
   echo "Local directory not found: $local_dir" >&2
@@ -69,16 +77,51 @@ upload_file() {
   return 1
 }
 
+should_skip() {
+  local relative_path="$1"
+  case "$relative_path" in
+    web.config|app_offline.htm|logs/*|migrate-initial.sql|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1|"$manifest_name")
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+remote_hash_for() {
+  local relative_path="$1"
+  awk -v path="$relative_path" '$2 == path { print $1 }' "$remote_manifest" | tail -n 1
+}
+
+if ! curl --fail --silent --max-time 30 --ftp-pasv \
+  --user "${user}:${password}" \
+  "ftp://${host}/${manifest_name}" \
+  --output "$remote_manifest"; then
+  : > "$remote_manifest"
+  echo "No remote manifest found. Uploading all published files."
+fi
+
+uploaded=0
 while IFS= read -r -d '' source_file; do
   relative_path="${source_file#"$local_dir"/}"
   relative_path="${relative_path#/}"
 
-  case "$relative_path" in
-    web.config|app_offline.htm|logs/*|migrate-initial.sql|*.deployold|deploy-*.flag|Watch-PayPingWorkerDeploy.ps1)
-      echo "Skipping ${relative_path}"
-      continue
-      ;;
-  esac
+  if should_skip "$relative_path"; then
+    echo "Skipping ${relative_path}"
+    continue
+  fi
+
+  hash="$(sha256sum "$source_file" | awk '{print $1}')"
+  printf '%s  %s\n' "$hash" "$relative_path" >> "$local_manifest"
+
+  if [[ "$hash" == "$(remote_hash_for "$relative_path")" ]]; then
+    echo "Unchanged ${relative_path}"
+    continue
+  fi
 
   upload_file "$source_file" "$relative_path"
+  uploaded=$((uploaded + 1))
 done < <(find "$local_dir" -type f -print0)
+
+sort -k2 "$local_manifest" -o "$local_manifest"
+upload_file "$local_manifest" "$manifest_name"
+echo "Uploaded ${uploaded} changed file(s)."

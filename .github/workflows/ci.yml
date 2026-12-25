@@ -3,6 +3,17 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  VPS_FTP_HOST: 108.181.155.217
+  VPS_FTP_API_USER: payping
+  VPS_FTP_WORKER_USER: workerpayping
 
 jobs:
   build:
@@ -24,7 +35,6 @@ jobs:
     env:
       ConnectionStrings__Postgres: Host=localhost;Port=5432;Database=upimonitor;Username=upimonitor;Password=cipassword
       ASPNETCORE_ENVIRONMENT: Development
-      DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -38,3 +48,133 @@ jobs:
         run: dotnet format UpiMonitor.sln --verify-no-changes --no-restore
       - name: Test
         run: dotnet test UpiMonitor.sln --configuration Release --no-build --collect:"XPlat Code Coverage"
+
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore UpiMonitor.sln
+
+      - name: Build
+        run: dotnet build UpiMonitor.sln --configuration Release --no-restore
+
+      - name: Publish API
+        run: dotnet publish src/UpiMonitor.Api/UpiMonitor.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/api
+
+      - name: Publish Worker
+        run: dotnet publish src/UpiMonitor.Worker/UpiMonitor.Worker.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/worker
+
+      - name: Prepare deploy files
+        run: |
+          rm -f ./publish/api/web.config ./publish/worker/web.config
+          printf '%s\n' 'PayPing is deploying. Please retry in a minute.' > ./app_offline.htm
+          printf '%s\n' 'stop' > ./deploy-stop-worker.flag
+          printf '%s\n' 'start' > ./deploy-start-worker.flag
+          chmod +x ./deploy/vps/ftp-upload.sh ./deploy/vps/ftp-has-changes.sh ./deploy/vps/wait-ftp-file.sh
+
+      - name: Check FTP logins
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" "ftp://${VPS_FTP_HOST}/" --output /dev/null
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" "ftp://${VPS_FTP_HOST}/" --output /dev/null
+
+      - name: Detect API changes
+        id: api_changes
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: |
+          set +e
+          ./deploy/vps/ftp-has-changes.sh "${VPS_FTP_HOST}" "${VPS_FTP_API_USER}" "${API_FTP_PASSWORD}" ./publish/api
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$status" -eq 2 ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+      - name: Detect Worker changes
+        id: worker_changes
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          set +e
+          ./deploy/vps/ftp-has-changes.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" ./publish/worker
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$status" -eq 2 ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+      - name: Take API offline
+        if: steps.api_changes.outputs.changed == 'true'
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
+          sleep 10
+
+      - name: Upload changed API files
+        if: steps.api_changes.outputs.changed == 'true'
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_API_USER}" "${API_FTP_PASSWORD}" ./publish/api
+
+      - name: Bring API online
+        if: always() && steps.api_changes.outputs.changed == 'true'
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: |
+          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --quote "DELE app_offline.htm" "ftp://${VPS_FTP_HOST}/" --output /dev/null || true
+
+      - name: Ask VPS to stop Worker scheduled task
+        if: steps.worker_changes.outputs.changed == 'true'
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy-stop-worker.flag "ftp://${VPS_FTP_HOST}/deploy-stop-worker.flag"
+
+      - name: Wait until Worker scheduled task is stopped
+        if: steps.worker_changes.outputs.changed == 'true'
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: ./deploy/vps/wait-ftp-file.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" "deploy-worker-stopped.flag"
+
+      - name: Upload changed Worker files
+        if: steps.worker_changes.outputs.changed == 'true'
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" ./publish/worker
+          curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy/vps/Watch-PayPingWorkerDeploy.ps1 "ftp://${VPS_FTP_HOST}/Watch-PayPingWorkerDeploy.ps1"
+
+      - name: Ask VPS to start Worker scheduled task
+        if: always() && steps.worker_changes.outputs.changed == 'true'
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: |
+          curl --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./deploy-start-worker.flag "ftp://${VPS_FTP_HOST}/deploy-start-worker.flag" || true
+
+      - name: Check API health
+        if: success() && steps.api_changes.outputs.changed == 'true'
+        run: |
+          sleep 10
+          curl --fail --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "https://api.payping.cimmple.com/health/live"
+          curl --fail --show-error --retry 8 --retry-delay 5 --retry-all-errors --max-time 20 "https://api.payping.cimmple.com/health/ready"

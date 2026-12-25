@@ -48,7 +48,7 @@ Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping
 
 ## GitHub Actions FTP deploy
 
-Pushes to `main` publish the API and Worker, then upload them over FTP to the Windows IIS folders.
+The `ci` workflow builds and tests every push. On `main`, the same workflow then publishes the API and Worker and uploads only files whose SHA-256 hash changed.
 
 | App | FTP user | Remote folder |
 | --- | --- | --- |
@@ -87,6 +87,8 @@ Deploy order for Worker:
 5. Watcher runs `Start-ScheduledTask -TaskName "PayPing Background Worker"`
 
 After deploy, only the public API health endpoints are checked.
+
+The first deploy writes `.deploy-manifest` on each FTP folder. Later deploys compare published file hashes with that manifest and upload only the changed files. If neither API nor Worker files changed, the VPS apps are left running.
 
 The current FileZilla endpoint accepts plain FTP. Prefer FTPS or SSH later if the server can enable it. Uploads use passive FTP with retries because FileZilla can drop the data socket during a first full publish.
 
