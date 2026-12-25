@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using UpiMonitor.Application.Auth;
 using UpiMonitor.Application.Gmail;
 using UpiMonitor.Application.PubSub;
+using UpiMonitor.Application.Transactions;
 using UpiMonitor.Parsers;
 
 namespace UpiMonitor.Application;
@@ -20,6 +21,7 @@ public static class DependencyInjection
         services.AddSingleton(_ => ParserComposition.CreateDefaultRegistry());
         services.AddSingleton<IMessageClassifier, MessageClassifier>();
         services.AddScoped<IMessageParseService, MessageParseService>();
+        services.AddScoped<ITransactionPersistenceService, TransactionPersistenceService>();
         return services;
     }
 }

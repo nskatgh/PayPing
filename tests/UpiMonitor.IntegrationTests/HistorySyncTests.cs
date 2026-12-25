@@ -67,6 +67,15 @@ public sealed class HistorySyncTests : IAsyncLifetime
         Assert.Equal(MessageProcessingStatus.Parsed, message.ProcessingStatus);
         Assert.Equal("hdfc-upi-email", message.ParserName);
         Assert.Equal("1.0.0", message.ParserVersion);
+        var transaction = await dbContext.Transactions.SingleAsync(entity => entity.UserId == user.Id);
+        var transactionEvent = await dbContext.TransactionEvents.SingleAsync(entity => entity.SourceMessageId == message.Id);
+        Assert.Equal(86.00m, transaction.Amount);
+        Assert.Equal(TransactionDirection.Credit, transaction.Direction);
+        Assert.Equal(TransactionStatus.Success, transaction.CurrentStatus);
+        Assert.Equal("607849761732", transaction.UtrReference);
+        Assert.Equal("HDFC Bank", transaction.BankName);
+        Assert.NotNull(transaction.CounterpartyUpiIdEncrypted);
+        Assert.Equal(transaction.Id, transactionEvent.TransactionId);
         Assert.True(factory.Gmail.MessageListCount > 0);
         Assert.True(factory.Gmail.HistoryListCount > 0);
     }

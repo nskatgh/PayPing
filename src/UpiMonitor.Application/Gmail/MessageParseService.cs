@@ -1,4 +1,5 @@
 using UpiMonitor.Application.Abstractions;
+using UpiMonitor.Application.Transactions;
 using UpiMonitor.Domain.Entities;
 using UpiMonitor.Domain.Enums;
 using UpiMonitor.Parsers;
@@ -11,17 +12,20 @@ public sealed class MessageParseService : IMessageParseService
     private readonly IGmailApiClient _gmailApiClient;
     private readonly IMessageClassifier _classifier;
     private readonly IParserRegistry _registry;
+    private readonly ITransactionPersistenceService _transactionPersistence;
 
     public MessageParseService(
         IIngestedMessageRepository messages,
         IGmailApiClient gmailApiClient,
         IMessageClassifier classifier,
-        IParserRegistry registry)
+        IParserRegistry registry,
+        ITransactionPersistenceService transactionPersistence)
     {
         _messages = messages;
         _gmailApiClient = gmailApiClient;
         _classifier = classifier;
         _registry = registry;
+        _transactionPersistence = transactionPersistence;
     }
 
     public async Task ParsePendingAsync(GmailAccount account, string accessToken, CancellationToken cancellationToken)
@@ -29,11 +33,15 @@ public sealed class MessageParseService : IMessageParseService
         var pending = await _messages.FindPendingParseAsync(account.Id, cancellationToken).ConfigureAwait(false);
         foreach (var message in pending)
         {
-            await ParseOneAsync(message, accessToken, cancellationToken).ConfigureAwait(false);
+            await ParseOneAsync(account, message, accessToken, cancellationToken).ConfigureAwait(false);
         }
     }
 
-    private async Task ParseOneAsync(IngestedMessage message, string accessToken, CancellationToken cancellationToken)
+    private async Task ParseOneAsync(
+        GmailAccount account,
+        IngestedMessage message,
+        string accessToken,
+        CancellationToken cancellationToken)
     {
         var content = await _gmailApiClient
             .GetMessageContentAsync(accessToken, message.GmailMessageId, cancellationToken)
@@ -89,6 +97,13 @@ public sealed class MessageParseService : IMessageParseService
         }
 
         var result = parser.Parse(email);
+        if (result.Classification == MessageClassification.Transaction
+            && !result.RequiresReview
+            && !result.Unsupported)
+        {
+            await _transactionPersistence.PersistAsync(account, message, result, cancellationToken).ConfigureAwait(false);
+        }
+
         var status = result.RequiresReview || result.Unsupported
             ? MessageProcessingStatus.ReviewRequired
             : result.Classification == MessageClassification.NonTransaction

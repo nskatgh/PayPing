@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddScoped<IGmailAccountRepository, GmailAccountRepository>();
         services.AddScoped<ISyncJobRepository, SyncJobRepository>();
         services.AddScoped<IIngestedMessageRepository, IngestedMessageRepository>();
+        services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddSingleton<IPubSubPushTokenVerifier, GooglePubSubPushTokenVerifier>();
         services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
         services.AddHttpClient<IGmailApiClient, GmailApiHttpClient>();

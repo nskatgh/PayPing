@@ -55,7 +55,9 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
     {
         return await _dbContext.IngestedMessages
             .Where(entity => entity.GmailAccountId == gmailAccountId
-                && entity.ProcessingStatus == MessageProcessingStatus.Received)
+                && (entity.ProcessingStatus == MessageProcessingStatus.Received
+                    || (entity.ProcessingStatus == MessageProcessingStatus.Parsed
+                        && !entity.TransactionEvents.Any())))
             .OrderBy(entity => entity.CreatedAt)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
