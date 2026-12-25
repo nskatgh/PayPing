@@ -53,6 +53,7 @@ Done:
 - Milestone 8 email classification and HDFC, ICICI, and SBI parser adapters
 - VPS production deploy of Milestone 8; Worker health confirmed
 - Milestone 9 transaction and event persistence with deduplication
+- VPS production deploy of Milestone 9; Worker health confirmed
 
 Not done:
 
@@ -63,7 +64,7 @@ Not done:
 
 There is no UI to open yet. Health endpoints return JSON only.
 
-The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, and bank emails can be parsed.
+The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, bank emails can be parsed, and parsed events can be stored as transactions.
 
 ---
 
@@ -561,4 +562,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 9 is implemented locally. Next is a local publish of API and Worker, then copy both to the VPS. The Worker must be updated because transaction persistence runs there. Keep Worker health on a private port. Do not publish `5081`. After deploy, a connected mailbox should create `transactions` and `transaction_events` rows for parsed bank emails. Milestone 10 is transaction read APIs.
+Milestone 9 is deployed on the VPS and Worker health is confirmed. Keep Worker health on a private port. Do not publish `5081`. A connected mailbox should now create `transactions` and `transaction_events` rows for parsed bank emails. Milestone 10 is transaction read APIs.

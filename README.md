@@ -157,7 +157,7 @@ Not included yet:
 
 - Transaction read APIs
 - React Native app
-- Remaining VPS production work after Milestone 9
+- Remaining VPS production work after Milestone 10
 
 ## External setup
 
