@@ -17,6 +17,7 @@ using UpiMonitor.Infrastructure.Persistence;
 
 namespace UpiMonitor.IntegrationTests;
 
+[Collection("postgres")]
 public sealed class GmailOAuthEndpointTests : IAsyncLifetime
 {
     private readonly string _connectionString = PostgresTestEnvironment.RequireConnectionString();
@@ -352,6 +353,10 @@ public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
 
     public string Scope { get; set; } = GoogleOAuthOptions.GmailReadonlyScope;
 
+    public string Subject { get; set; } = "google-subject-1";
+
+    public string Email { get; set; } = "gmail-user@example.com";
+
     public Task<GoogleTokenExchangeResult> ExchangeCodeAsync(
         string code,
         string codeVerifier,
@@ -363,7 +368,7 @@ public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
 
     public Task<GoogleAccountIdentity> GetAccountIdentityAsync(string accessToken, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new GoogleAccountIdentity("google-subject-1", "gmail-user@example.com"));
+        return Task.FromResult(new GoogleAccountIdentity(Subject, Email));
     }
 
     public bool RefreshRevoked { get; set; }
@@ -405,6 +410,75 @@ public sealed class FakeGmailApiClient : IGmailApiClient
     {
         StopCount++;
         return Task.CompletedTask;
+    }
+
+    public string ProfileHistoryId { get; set; } = "history-profile";
+
+    public bool HistoryExpired { get; set; }
+
+    public List<string> HistoryMessageIds { get; } = [];
+
+    public List<string> LookbackMessageIds { get; } = [];
+
+    public Dictionary<string, GmailMessageMetadata> Messages { get; } = new(StringComparer.Ordinal);
+
+    public int HistoryListCount { get; private set; }
+
+    public int MessageListCount { get; private set; }
+
+    public Task<GmailProfile> GetProfileAsync(string accessToken, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(new GmailProfile("gmail-user@example.com", ProfileHistoryId));
+    }
+
+    public Task<GmailHistoryPage> ListHistoryAsync(
+        string accessToken,
+        string startHistoryId,
+        string? pageToken,
+        CancellationToken cancellationToken)
+    {
+        HistoryListCount++;
+        if (HistoryExpired)
+        {
+            throw new GmailHistoryExpiredException();
+        }
+
+        if (PaginateHistory && string.IsNullOrWhiteSpace(pageToken) && HistoryMessageIds.Count > 1)
+        {
+            return Task.FromResult(new GmailHistoryPage([HistoryMessageIds[0]], "page-2", "history-2"));
+        }
+
+        IReadOnlyList<string> ids = PaginateHistory && pageToken == "page-2"
+            ? HistoryMessageIds.Skip(1).ToList()
+            : string.IsNullOrWhiteSpace(pageToken) ? HistoryMessageIds : [];
+        return Task.FromResult(new GmailHistoryPage(ids, null, "history-2"));
+    }
+
+    public bool PaginateHistory { get; set; }
+
+    public Task<GmailMessageListPage> ListMessagesAsync(
+        string accessToken,
+        string query,
+        string? pageToken,
+        CancellationToken cancellationToken)
+    {
+        MessageListCount++;
+        IReadOnlyList<string> ids = string.IsNullOrWhiteSpace(pageToken) ? LookbackMessageIds : [];
+        return Task.FromResult(new GmailMessageListPage(ids, null));
+    }
+
+    public Task<GmailMessageMetadata?> GetMessageMetadataAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken)
+    {
+        if (Messages.TryGetValue(messageId, out var metadata))
+        {
+            return Task.FromResult<GmailMessageMetadata?>(metadata);
+        }
+
+        return Task.FromResult<GmailMessageMetadata?>(
+            new GmailMessageMetadata(messageId, "thread-1", DateTimeOffset.UtcNow, "Bank <alerts@bank.example>", "UPI credit"));
     }
 }
 

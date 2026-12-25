@@ -5,6 +5,7 @@ using UpiMonitor.Infrastructure.Persistence;
 
 namespace UpiMonitor.IntegrationTests;
 
+[Collection("postgres")]
 public sealed class SchemaMigrationTests : IAsyncLifetime
 {
     private string _connectionString = string.Empty;

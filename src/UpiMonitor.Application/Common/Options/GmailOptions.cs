@@ -11,4 +11,12 @@ public sealed class GmailOptions
     public int WatchRenewalLeadHours { get; set; } = 24;
 
     public int WatchRenewalIntervalMinutes { get; set; } = 60;
+
+    public int SyncPollIntervalSeconds { get; set; } = 15;
+
+    public int SyncLeaseSeconds { get; set; } = 300;
+
+    public int SyncRetryDelaySeconds { get; set; } = 30;
+
+    public int ReconciliationIntervalMinutes { get; set; } = 30;
 }

@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using UpiMonitor.Worker;
 
 namespace UpiMonitor.IntegrationTests;
 
+[Collection("postgres")]
 public sealed class WorkerHealthEndpointTests : IClassFixture<WorkerFactory>
 {
     private readonly WorkerFactory _factory;
@@ -59,5 +62,13 @@ public sealed class WorkerFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:Postgres", _connectionString ?? string.Empty);
+        builder.ConfigureServices(services =>
+        {
+            var hostedServices = services.Where(descriptor => descriptor.ServiceType == typeof(IHostedService)).ToList();
+            foreach (var descriptor in hostedServices)
+            {
+                services.Remove(descriptor);
+            }
+        });
     }
 }

@@ -9,4 +9,13 @@ public interface ISyncJobRepository
     Task CancelPendingAsync(Guid gmailAccountId, CancellationToken cancellationToken);
 
     Task<SyncJob?> FindByGmailAccountIdAsync(Guid gmailAccountId, CancellationToken cancellationToken);
+
+    Task<SyncJob?> TryClaimNextAsync(
+        string leaseOwner,
+        DateTimeOffset leaseExpiresAt,
+        CancellationToken cancellationToken);
+
+    Task CompleteAsync(Guid jobId, DateTimeOffset claimedUpdatedAt, CancellationToken cancellationToken);
+
+    Task ReleaseForRetryAsync(Guid jobId, DateTimeOffset retryAt, CancellationToken cancellationToken);
 }

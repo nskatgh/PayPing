@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<IGmailConnectionService, GmailConnectionService>();
         services.AddScoped<ISyncJobService, SyncJobService>();
         services.AddScoped<IGmailPushService, GmailPushService>();
+        services.AddScoped<IGmailHistorySyncService, GmailHistorySyncService>();
         return services;
     }
 }

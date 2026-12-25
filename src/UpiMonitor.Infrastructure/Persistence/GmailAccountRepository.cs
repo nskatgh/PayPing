@@ -16,6 +16,11 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
         _clock = clock;
     }
 
+    public Task<GmailAccount?> FindByIdAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        return _dbContext.GmailAccounts.SingleOrDefaultAsync(account => account.Id == accountId, cancellationToken);
+    }
+
     public Task<GmailAccount?> FindLatestByUserIdAsync(Guid userId, CancellationToken cancellationToken)
     {
         return _dbContext.GmailAccounts
@@ -41,6 +46,17 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
         return await _dbContext.GmailAccounts
             .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
                 && (account.WatchExpirationAt == null || account.WatchExpirationAt <= renewIfExpiringBefore))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<GmailAccount>> FindConnectedDueForReconciliationAsync(
+        DateTimeOffset staleIfSyncedBefore,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.GmailAccounts
+            .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && (account.LastSuccessfulSyncAt == null || account.LastSuccessfulSyncAt <= staleIfSyncedBefore))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }

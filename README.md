@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, and Milestone 6 Pub/Sub webhook: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, and durable sync jobs.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend foundation, Milestone 2 domain schema, Milestone 3 Firebase authentication, Milestone 4 Gmail OAuth, Milestone 5 Gmail watch/disconnect, Milestone 6 Pub/Sub webhook, and Milestone 7 history sync: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, and reconciliation.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -131,6 +131,8 @@ Authorization: Bearer <pubsub-oidc-token>
 
 The webhook validates the Pub/Sub OIDC token, treats the notification as a change signal, and durably enqueues a sync job. History fetch is not done inside the webhook request.
 
+The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. Parsers and transaction persistence come later.
+
 ## Current scope
 
 Included:
@@ -142,6 +144,7 @@ Included:
 - Gmail OAuth connect-session, callback, connection status, and encrypted refresh-token storage
 - Gmail watch create/renew, disconnect/revoke, and Worker watch renewal
 - Authenticated Pub/Sub webhook and durable sync-job enqueue
+- Worker history sync, checkpoints, expired-history recovery, and reconciliation
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -149,9 +152,9 @@ Included:
 
 Not included yet:
 
-- History sync, parsers, and bank adapters
+- Parsers and bank adapters
 - React Native app
-- Remaining VPS production work after Milestone 6
+- Remaining VPS production work after Milestone 7
 
 ## External setup
 

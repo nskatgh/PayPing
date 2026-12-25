@@ -6,6 +6,7 @@ using UpiMonitor.Infrastructure.Observability;
 
 namespace UpiMonitor.IntegrationTests;
 
+[Collection("postgres")]
 public sealed class ApiHealthEndpointTests : IClassFixture<ApiFactory>
 {
     private readonly ApiFactory _factory;

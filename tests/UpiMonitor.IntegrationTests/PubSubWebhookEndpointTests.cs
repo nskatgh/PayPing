@@ -16,6 +16,7 @@ using UpiMonitor.Infrastructure.Persistence;
 
 namespace UpiMonitor.IntegrationTests;
 
+[Collection("postgres")]
 public sealed class PubSubWebhookEndpointTests : IAsyncLifetime
 {
     private readonly string _connectionString = PostgresTestEnvironment.RequireConnectionString();
