@@ -43,6 +43,7 @@ jobs:
         run: |
           rm -f ./publish/api/web.config ./publish/worker/web.config
           printf '%s\n' 'PayPing is deploying. Please retry in a minute.' > ./app_offline.htm
+          chmod +x ./deploy/vps/ftp-upload.sh
 
       - name: Check FTP logins
         env:
@@ -57,51 +58,24 @@ jobs:
           API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
         run: |
           curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_API_USER}:${API_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
-          sleep 8
+          sleep 10
 
       - name: Take Worker offline
         env:
           WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
         run: |
           curl --fail --show-error --max-time 30 --ftp-pasv --user "${VPS_FTP_WORKER_USER}:${WORKER_FTP_PASSWORD}" --upload-file ./app_offline.htm "ftp://${VPS_FTP_HOST}/app_offline.htm"
-          sleep 8
+          sleep 20
 
       - name: Upload API
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ env.VPS_FTP_HOST }}
-          username: ${{ env.VPS_FTP_API_USER }}
-          password: ${{ secrets.VPS_FTP_API_PASSWORD }}
-          protocol: ftp
-          local-dir: ./publish/api/
-          server-dir: ./
-          timeout: 120000
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            web.config
-            logs/**
-            migrate-initial.sql
-            app_offline.htm
+        env:
+          API_FTP_PASSWORD: ${{ secrets.VPS_FTP_API_PASSWORD }}
+        run: ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_API_USER}" "${API_FTP_PASSWORD}" ./publish/api
 
       - name: Upload Worker
-        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
-        with:
-          server: ${{ env.VPS_FTP_HOST }}
-          username: ${{ env.VPS_FTP_WORKER_USER }}
-          password: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
-          protocol: ftp
-          local-dir: ./publish/worker/
-          server-dir: ./
-          timeout: 120000
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            web.config
-            logs/**
-            app_offline.htm
+        env:
+          WORKER_FTP_PASSWORD: ${{ secrets.VPS_FTP_WORKER_PASSWORD }}
+        run: ./deploy/vps/ftp-upload.sh "${VPS_FTP_HOST}" "${VPS_FTP_WORKER_USER}" "${WORKER_FTP_PASSWORD}" ./publish/worker
 
       - name: Bring API online
         if: always()

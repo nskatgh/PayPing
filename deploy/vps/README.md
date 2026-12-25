@@ -64,7 +64,9 @@ Required GitHub repository secrets:
 
 The workflow leaves the existing server `web.config` files in place so IIS environment variables stay on the VPS. It also leaves `logs/` and `migrate-initial.sql` untouched. Apply EF Core migrations separately; this FTP deploy copies application files only.
 
-The current FileZilla endpoint accepts plain FTP. Prefer FTPS or SSH later if the server can enable it.
+Worker stays private. The workflow uploads Worker files over FTP and does not publish Worker health or add a public Worker hostname. After deploy, only the public API health endpoints are checked.
+
+The current FileZilla endpoint accepts plain FTP. Prefer FTPS or SSH later if the server can enable it. Uploads use passive FTP with retries because FileZilla can drop the data socket during a first full publish.
 
 ## Other VPS rules
 
