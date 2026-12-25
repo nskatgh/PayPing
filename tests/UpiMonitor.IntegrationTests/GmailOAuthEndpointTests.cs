@@ -23,8 +23,7 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        await using var dbContext = CreateContext();
-        await dbContext.Database.MigrateAsync();
+        await PostgresTestEnvironment.MigrateAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;

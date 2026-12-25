@@ -12,8 +12,7 @@ public sealed class SchemaMigrationTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _connectionString = PostgresTestEnvironment.RequireConnectionString();
-        await using var dbContext = CreateContext();
-        await dbContext.Database.MigrateAsync();
+        await PostgresTestEnvironment.MigrateAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
