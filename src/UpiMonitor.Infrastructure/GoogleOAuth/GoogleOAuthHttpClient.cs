@@ -153,9 +153,8 @@ internal sealed class GoogleOAuthHttpClient : IGoogleOAuthClient
     {
         try
         {
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"https://oauth2.googleapis.com/tokeninfo?access_token={Uri.EscapeDataString(accessToken)}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://openidconnect.googleapis.com/v1/userinfo");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {

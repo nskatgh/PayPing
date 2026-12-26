@@ -175,7 +175,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
             ["client_id"] = _oauthOptions.ClientId,
             ["redirect_uri"] = _oauthOptions.RedirectUri,
             ["response_type"] = "code",
-            ["scope"] = GoogleOAuthOptions.GmailReadonlyScope,
+            ["scope"] = GoogleOAuthOptions.ConnectScopes,
             ["access_type"] = "offline",
             ["prompt"] = "consent",
             ["include_granted_scopes"] = "false",

@@ -53,6 +53,7 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
         Assert.NotNull(payload);
         Assert.Contains("https://accounts.google.com/o/oauth2/v2/auth?", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.Contains("gmail.readonly", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.Contains("openid", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.Contains("code_challenge=", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.DoesNotContain("refresh_token", payload.AuthorizationUrl, StringComparison.OrdinalIgnoreCase);
     }
