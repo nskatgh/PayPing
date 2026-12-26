@@ -60,11 +60,13 @@ export function ConnectGmailScreen() {
     try {
       const session = await api.createGmailConnectSession();
       expiresAtRef.current = new Date(session.expiresAt).getTime();
-      const supported = await Linking.canOpenURL(session.authorizationUrl);
-      if (!supported) {
-        throw new Error('This device cannot open the Gmail authorization page.');
+      const authorizationUrl = session.authorizationUrl?.trim();
+      if (!authorizationUrl || !authorizationUrl.startsWith('https://')) {
+        throw new Error('Gmail authorization is not available.');
       }
-      await Linking.openURL(session.authorizationUrl);
+      // Android 11+ package visibility makes canOpenURL return false for https
+      // links even when the system browser can open them.
+      await Linking.openURL(authorizationUrl);
       setPolling(true);
     } catch (caught) {
       setError(messageFromUnknown(caught, 'Could not start Gmail connection.'));

@@ -1,6 +1,8 @@
 ## Build
 bin/
 obj/
+logs/
+**/logs/
 [Dd]ebug/
 [Rr]elease/
 artifacts/

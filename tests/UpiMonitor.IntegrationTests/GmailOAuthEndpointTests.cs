@@ -103,6 +103,23 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Callback_shows_google_failure_reason()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        factory.Google.ExchangeFailureReason = "Google token exchange failed (invalid_client).";
+        using var client = CreateAuthenticatedClient(factory, "google-fail-token", $"uid-{Guid.NewGuid():N}");
+        var session = await CreateSessionAsync(client);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+        var html = await callback.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, callback.StatusCode);
+        Assert.Contains("Google token exchange failed (invalid_client).", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("auth-code", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Successful_callback_stores_encrypted_refresh_token()
     {
         var firebaseUid = $"uid-{Guid.NewGuid():N}";
@@ -355,6 +372,8 @@ public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
 {
     public string RefreshToken { get; set; } = "refresh-token";
 
+    public string? ExchangeFailureReason { get; set; }
+
     public string Scope { get; set; } = GoogleOAuthOptions.GmailReadonlyScope;
 
     public string Subject { get; set; } = "google-subject-1";
@@ -367,6 +386,11 @@ public sealed class FakeGoogleOAuthClient : IGoogleOAuthClient
         string redirectUri,
         CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrWhiteSpace(ExchangeFailureReason))
+        {
+            throw new GoogleOAuthException(ExchangeFailureReason);
+        }
+
         return Task.FromResult(new GoogleTokenExchangeResult("access-token", RefreshToken, Scope, "Bearer"));
     }
 

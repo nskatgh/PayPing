@@ -21,13 +21,22 @@ public static class HostObservabilityExtensions
 
         builder.Host.UseSerilog((context, services, loggerConfiguration) =>
         {
+            var logDirectory = Path.Combine(context.HostingEnvironment.ContentRootPath, "logs");
+            Directory.CreateDirectory(logDirectory);
+
             loggerConfiguration
                 .ReadFrom.Configuration(context.Configuration)
                 .ReadFrom.Services(services)
                 .Enrich.FromLogContext()
                 .Enrich.WithProperty("Application", applicationName)
                 .Destructure.With<SensitiveDataDestructuringPolicy>()
-                .WriteTo.Console(new CompactJsonFormatter());
+                .WriteTo.Console(new CompactJsonFormatter())
+                .WriteTo.File(
+                    new CompactJsonFormatter(),
+                    Path.Combine(logDirectory, "payping-.log"),
+                    rollingInterval: RollingInterval.Day,
+                    shared: true,
+                    flushToDiskInterval: TimeSpan.FromSeconds(1));
         });
 
         builder.Services.AddProblemDetails(options =>

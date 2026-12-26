@@ -46,28 +46,39 @@ internal sealed class GoogleOAuthHttpClient : IGoogleOAuthClient
             ["code_verifier"] = codeVerifier
         });
 
-        using var response = await _httpClient
-            .PostAsync("https://oauth2.googleapis.com/token", content, cancellationToken)
-            .ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            _logger.LogWarning("Google token exchange failed with status {StatusCode}.", (int)response.StatusCode);
-            throw new GoogleOAuthException();
-        }
+            using var response = await _httpClient
+                .PostAsync("https://oauth2.googleapis.com/token", content, cancellationToken)
+                .ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                var googleError = ReadGoogleError(body);
+                _logger.LogWarning(
+                    "Google token exchange failed with status {StatusCode} and error {GoogleError}.",
+                    (int)response.StatusCode,
+                    googleError);
+                throw new GoogleOAuthException($"Google token exchange failed ({googleError}).");
+            }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync<GoogleTokenResponse>(stream, SerializerOptions, cancellationToken)
-            .ConfigureAwait(false);
-        if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+            var payload = JsonSerializer.Deserialize<GoogleTokenResponse>(body, SerializerOptions);
+            if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+            {
+                throw new GoogleOAuthException("Google token exchange returned no access token.");
+            }
+
+            return new GoogleTokenExchangeResult(
+                payload.AccessToken,
+                payload.RefreshToken,
+                payload.Scope ?? string.Empty,
+                payload.TokenType ?? "Bearer");
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
         {
-            throw new GoogleOAuthException();
+            _logger.LogWarning(exception, "Google token exchange request failed.");
+            throw new GoogleOAuthException("Google token exchange request failed.");
         }
-
-        return new GoogleTokenExchangeResult(
-            payload.AccessToken,
-            payload.RefreshToken,
-            payload.Scope ?? string.Empty,
-            payload.TokenType ?? "Bearer");
     }
 
     public async Task<GoogleAccountIdentity> GetAccountIdentityAsync(
@@ -89,28 +100,36 @@ internal sealed class GoogleOAuthHttpClient : IGoogleOAuthClient
             ["grant_type"] = "refresh_token"
         });
 
-        using var response = await _httpClient
-            .PostAsync("https://oauth2.googleapis.com/token", content, cancellationToken)
-            .ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            _logger.LogWarning("Google token refresh failed with status {StatusCode}.", (int)response.StatusCode);
-            if (body.Contains("invalid_grant", StringComparison.OrdinalIgnoreCase))
+            using var response = await _httpClient
+                .PostAsync("https://oauth2.googleapis.com/token", content, cancellationToken)
+                .ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
             {
-                throw new GmailCredentialRevokedException();
+                _logger.LogWarning("Google token refresh failed with status {StatusCode}.", (int)response.StatusCode);
+                if (body.Contains("invalid_grant", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new GmailCredentialRevokedException();
+                }
+
+                throw new GoogleOAuthException($"Google token refresh failed ({ReadGoogleError(body)}).");
             }
 
-            throw new GoogleOAuthException();
-        }
+            var payload = JsonSerializer.Deserialize<GoogleTokenResponse>(body, SerializerOptions);
+            if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+            {
+                throw new GoogleOAuthException("Google token refresh returned no access token.");
+            }
 
-        var payload = JsonSerializer.Deserialize<GoogleTokenResponse>(body, SerializerOptions);
-        if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+            return payload.AccessToken;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
         {
-            throw new GoogleOAuthException();
+            _logger.LogWarning(exception, "Google token refresh request failed.");
+            throw new GoogleOAuthException("Google token refresh request failed.");
         }
-
-        return payload.AccessToken;
     }
 
     public async Task RevokeTokenAsync(string token, CancellationToken cancellationToken)
@@ -126,54 +145,101 @@ internal sealed class GoogleOAuthHttpClient : IGoogleOAuthClient
         if (!response.IsSuccessStatusCode)
         {
             _logger.LogWarning("Google token revocation failed with status {StatusCode}.", (int)response.StatusCode);
-            throw new GoogleOAuthException();
+            throw new GoogleOAuthException($"Google token revocation failed ({(int)response.StatusCode}).");
         }
     }
 
     private async Task<string> GetSubjectAsync(string accessToken, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            $"https://oauth2.googleapis.com/tokeninfo?access_token={Uri.EscapeDataString(accessToken)}");
-        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            _logger.LogWarning("Google token identity lookup failed with status {StatusCode}.", (int)response.StatusCode);
-            throw new GoogleOAuthException();
-        }
+            using var request = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"https://oauth2.googleapis.com/tokeninfo?access_token={Uri.EscapeDataString(accessToken)}");
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Google token identity lookup failed with status {StatusCode}.", (int)response.StatusCode);
+                throw new GoogleOAuthException($"Google account lookup failed ({(int)response.StatusCode}).");
+            }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync<GoogleTokenInfoResponse>(stream, SerializerOptions, cancellationToken)
-            .ConfigureAwait(false);
-        var subject = payload?.Sub ?? payload?.UserId;
-        if (string.IsNullOrWhiteSpace(subject))
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            var payload = await JsonSerializer.DeserializeAsync<GoogleTokenInfoResponse>(stream, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
+            var subject = payload?.Sub ?? payload?.UserId;
+            if (string.IsNullOrWhiteSpace(subject))
+            {
+                throw new GoogleOAuthException("Google account lookup returned no subject.");
+            }
+
+            return subject;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
         {
-            throw new GoogleOAuthException();
+            _logger.LogWarning("Google token identity lookup request failed.");
+            throw new GoogleOAuthException("Google account lookup request failed.");
         }
-
-        return subject;
     }
 
     private async Task<string> GetGmailAddressAsync(string accessToken, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://gmail.googleapis.com/gmail/v1/users/me/profile");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            _logger.LogWarning("Gmail profile lookup failed with status {StatusCode}.", (int)response.StatusCode);
-            throw new GoogleOAuthException();
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://gmail.googleapis.com/gmail/v1/users/me/profile");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Gmail profile lookup failed with status {StatusCode}.", (int)response.StatusCode);
+                throw new GoogleOAuthException($"Gmail profile lookup failed ({(int)response.StatusCode}).");
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            var payload = await JsonSerializer.DeserializeAsync<GmailProfileResponse>(stream, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(payload?.EmailAddress))
+            {
+                throw new GoogleOAuthException("Gmail profile lookup returned no email address.");
+            }
+
+            return payload.EmailAddress;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TaskCanceledException)
+        {
+            _logger.LogWarning("Gmail profile lookup request failed.");
+            throw new GoogleOAuthException("Gmail profile lookup request failed.");
+        }
+    }
+
+    private static string ReadGoogleError(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return "unknown";
         }
 
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var payload = await JsonSerializer.DeserializeAsync<GmailProfileResponse>(stream, SerializerOptions, cancellationToken)
-            .ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(payload?.EmailAddress))
+        try
         {
-            throw new GoogleOAuthException();
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(error.GetString())
+                && IsSafeGoogleError(error.GetString()!))
+            {
+                return error.GetString()!;
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall through to the generic label when Google does not return JSON.
         }
 
-        return payload.EmailAddress;
+        return "unknown";
+    }
+
+    private static bool IsSafeGoogleError(string value)
+    {
+        return value.Length <= 64 && value.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-');
     }
 
     private sealed class GoogleTokenResponse

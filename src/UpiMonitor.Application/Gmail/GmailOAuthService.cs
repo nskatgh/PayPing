@@ -116,9 +116,9 @@ public sealed class GmailOAuthService : IGmailOAuthService
                 .GetAccountIdentityAsync(tokens.AccessToken, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (GoogleOAuthException)
+        catch (GoogleOAuthException exception)
         {
-            return GmailOAuthCallbackResult.Failure("Google did not complete the Gmail connection.");
+            return GmailOAuthCallbackResult.Failure(exception.Reason);
         }
 
         if (!HasGmailReadonlyScope(tokens.Scope))
