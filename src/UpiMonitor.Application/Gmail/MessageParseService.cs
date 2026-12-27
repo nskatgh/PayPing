@@ -40,6 +40,14 @@ public sealed class MessageParseService : IMessageParseService
             await _messages.RequeueIgnoredWithoutFailureAsync(account.Id, cancellationToken).ConfigureAwait(false);
         }
 
+        var parserVersions = _registry.Parsers.ToDictionary(
+            parser => parser.ParserName,
+            parser => parser.Version,
+            StringComparer.Ordinal);
+        await _messages
+            .RequeueIgnoredWithOutdatedParserAsync(account.Id, parserVersions, cancellationToken)
+            .ConfigureAwait(false);
+
         var pending = await _messages.FindPendingParseAsync(account.Id, cancellationToken).ConfigureAwait(false);
         foreach (var message in pending)
         {
@@ -126,8 +134,8 @@ public sealed class MessageParseService : IMessageParseService
                 : MessageProcessingStatus.Parsed;
         var failureCode = status == MessageProcessingStatus.ReviewRequired
             ? result.Warnings.FirstOrDefault() ?? "review_required"
-            : status == MessageProcessingStatus.Ignored && _gmailOptions.AllowForwardedBankMail
-                ? "not_bank_sender"
+            : status == MessageProcessingStatus.Ignored
+                ? "template_unrecognized"
                 : null;
 
         await _messages.SaveParseResultAsync(

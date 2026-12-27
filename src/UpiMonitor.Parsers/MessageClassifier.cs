@@ -8,6 +8,8 @@ public sealed class MessageClassifier : IMessageClassifier
     [
         "upi",
         "vpa",
+        "debit",
+        "credit",
         "debited",
         "credited",
         "refund",

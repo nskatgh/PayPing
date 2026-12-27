@@ -7,7 +7,7 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
 {
     public string ParserName => "sbi-upi-email";
 
-    public string Version => "1.0.0";
+    public string Version => "1.1.0";
 
     public string BankName => "State Bank of India";
 
@@ -48,13 +48,25 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
             return Build(TransactionEventType.Debit, debit, text);
         }
 
+        var transferDebit = TransferDebitRegex().Match(text);
+        if (transferDebit.Success)
+        {
+            return Build(TransactionEventType.Debit, transferDebit, text);
+        }
+
         var credit = CreditRegex().Match(text);
         if (credit.Success)
         {
             return Build(TransactionEventType.Credit, credit, text);
         }
 
-        if (text.Contains("upi", StringComparison.OrdinalIgnoreCase))
+        var transferCredit = TransferCreditRegex().Match(text);
+        if (transferCredit.Success)
+        {
+            return Build(TransactionEventType.Credit, transferCredit, text);
+        }
+
+        if (LooksLikeTransaction(text))
         {
             return ParseSupport.Review(ParserName, Version, "SBI UPI template was not recognized.");
         }
@@ -66,7 +78,9 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
     {
         ParseSupport.TryParseAmount(match.Groups["amount"].Value, out var amount);
         decimal? parsedAmount = amount > 0 ? amount : null;
-        var date = ParseSupport.ParseIndiaDate(match.Groups["date"].Value);
+        var date = match.Groups["date"].Success
+            ? ParseSupport.ParseIndiaDate(match.Groups["date"].Value)
+            : null;
         var utr = match.Groups["utr"].Success ? match.Groups["utr"].Value : null;
         var name = match.Groups["name"].Success ? match.Groups["name"].Value : null;
         var account = match.Groups["account"].Success ? match.Groups["account"].Value : null;
@@ -89,6 +103,15 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
             warnings);
     }
 
+    private static bool LooksLikeTransaction(string text)
+    {
+        return text.Contains("upi", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("debit", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("credit", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("debited", StringComparison.OrdinalIgnoreCase)
+            || text.Contains("credited", StringComparison.OrdinalIgnoreCase);
+    }
+
     [GeneratedRegex(
         @"A/C\s+(?<account>X+\d+)\s+debited by\s+(?<amount>[\d,]+\.\d{1,2})\s+on date\s+(?<date>\d{2}[A-Za-z]{3}\d{2})\s+trf to\s+(?<name>[A-Za-z0-9][A-Za-z0-9 .]{1,60}?)(?:\s+Refno\s+(?<utr>\d{6,}))?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -98,6 +121,16 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
         @"A/C\s+(?<account>X+\d+)\s+credited by\s+(?<amount>[\d,]+\.\d{1,2})\s+on date\s+(?<date>\d{2}[A-Za-z]{3}\d{2})\s+(?:trf|transfer) from\s+(?<name>[A-Za-z0-9][A-Za-z0-9 .]{1,60}?)(?:\s+Refno\s+(?<utr>\d{6,}))?",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CreditRegex();
+
+    [GeneratedRegex(
+        @"A/C\s+(?<account>X+\d+)\s+has a debit(?:\s+by transfer)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TransferDebitRegex();
+
+    [GeneratedRegex(
+        @"A/C\s+(?<account>X+\d+)\s+has a credit(?:\s+by transfer)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TransferCreditRegex();
 
     [GeneratedRegex(
         @"(?<amount>[\d,]+\.\d{1,2}).{0,80}(?:failed|unsuccessful|declined)",

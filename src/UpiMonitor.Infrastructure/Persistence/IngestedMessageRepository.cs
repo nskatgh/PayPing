@@ -88,6 +88,41 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
         return ignored.Count;
     }
 
+    public async Task<int> RequeueIgnoredWithOutdatedParserAsync(
+        Guid gmailAccountId,
+        IReadOnlyDictionary<string, string> currentParserVersions,
+        CancellationToken cancellationToken)
+    {
+        var ignored = await _dbContext.IngestedMessages
+            .Where(entity => entity.GmailAccountId == gmailAccountId
+                && entity.ProcessingStatus == MessageProcessingStatus.Ignored
+                && entity.ParserName != null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var requeued = 0;
+        foreach (var message in ignored)
+        {
+            if (message.ParserName is null
+                || !currentParserVersions.TryGetValue(message.ParserName, out var currentVersion)
+                || string.Equals(message.ParserVersion, currentVersion, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            message.ProcessingStatus = MessageProcessingStatus.Received;
+            message.ProcessedAt = null;
+            requeued++;
+        }
+
+        if (requeued > 0)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return requeued;
+    }
+
     public async Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,

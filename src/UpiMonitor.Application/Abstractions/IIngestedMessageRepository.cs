@@ -19,6 +19,11 @@ public interface IIngestedMessageRepository
         Guid gmailAccountId,
         CancellationToken cancellationToken);
 
+    Task<int> RequeueIgnoredWithOutdatedParserAsync(
+        Guid gmailAccountId,
+        IReadOnlyDictionary<string, string> currentParserVersions,
+        CancellationToken cancellationToken);
+
     Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,

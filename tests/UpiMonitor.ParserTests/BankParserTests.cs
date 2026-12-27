@@ -50,6 +50,61 @@ public sealed class BankParserTests
     }
 
     [Fact]
+    public void Sbi_parses_account_debit_by_transfer_email_and_ignores_available_balance()
+    {
+        var parser = new SbiUpiEmailParser();
+        var result = parser.Parse(Message(
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            Read("sbi-transfer-debit.txt")));
+
+        Assert.Equal(MessageClassification.Transaction, result.Classification);
+        Assert.Single(result.Events);
+        Assert.Equal(TransactionEventType.Debit, result.Events[0].EventType);
+        Assert.Equal(236.00m, result.Events[0].Amount);
+        Assert.Equal("XXXXX1234", result.Events[0].MaskedAccountIdentifier);
+        Assert.Equal(ParseConfidence.Medium, result.Confidence);
+        Assert.Contains("UTR was not present.", result.Warnings);
+        Assert.False(result.RequiresReview);
+        Assert.Equal("1.1.0", result.ParserVersion);
+    }
+
+    [Fact]
+    public void Sbi_parses_account_credit_by_transfer_email()
+    {
+        var parser = new SbiUpiEmailParser();
+        var result = parser.Parse(Message(
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            "Dear Customer, Your A/C XXXXX1234 has a credit by transfer of Rs 500.00 on 19/11/26. Avl Bal Rs 4,432.86.-SBI"));
+
+        Assert.Equal(TransactionEventType.Credit, result.Events[0].EventType);
+        Assert.Equal(500.00m, result.Events[0].Amount);
+        Assert.False(result.RequiresReview);
+    }
+
+    [Fact]
+    public void Forwarded_sbi_transfer_debit_is_rewritten_and_parsed()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var body = """
+            ---------- Forwarded message ---------
+            From: SBI <cbsalerts.sbi@alerts.sbi.co.in>
+            Date: Thu, 19 Nov 2026
+            Subject: Transaction Alert
+            To: user@gmail.com
+
+            """ + Read("sbi-transfer-debit.txt");
+        var forwarded = Message("User <user@gmail.com>", "Fwd: Transaction Alert", body);
+
+        var rewritten = ForwardedBankMail.TryRewrite(forwarded, registry);
+
+        Assert.NotNull(rewritten);
+        Assert.Equal("sbi-upi-email", registry.Select(rewritten)?.ParserName);
+        Assert.Equal(236.00m, registry.Select(rewritten)!.Parse(rewritten).Events[0].Amount);
+    }
+
+    [Fact]
     public void Registry_selects_bank_parser_and_classifier_ignores_other_senders()
     {
         var registry = ParserComposition.CreateDefaultRegistry();
