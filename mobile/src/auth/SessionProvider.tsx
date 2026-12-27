@@ -9,7 +9,7 @@ import React, {
 import { getAuth, onAuthStateChanged, type User } from '@react-native-firebase/auth';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
-import { messageFromUnknown } from '../api/errors';
+import { isAccountUnavailable, messageFromUnknown } from '../api/errors';
 import type { CurrentUser, GmailConnection } from '../api/types';
 import {
   deactivateRegisteredDevice,
@@ -24,6 +24,7 @@ type SessionContextValue = {
   profile: CurrentUser | null;
   gmail: GmailConnection | null;
   sessionError: string | null;
+  accountUnavailable: boolean;
   refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -37,12 +38,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<CurrentUser | null>(null);
   const [gmail, setGmail] = useState<GmailConnection | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [accountUnavailable, setAccountUnavailable] = useState(false);
 
   const loadSession = useCallback(async (user: User | null) => {
     if (!user) {
       setProfile(null);
       setGmail(null);
       setSessionError(null);
+      setAccountUnavailable(false);
       return;
     }
 
@@ -54,8 +57,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setProfile(nextProfile);
       setGmail(nextGmail);
       setSessionError(null);
+      setAccountUnavailable(false);
       await registerPushDevice();
     } catch (error) {
+      if (isAccountUnavailable(error)) {
+        setProfile(null);
+        setGmail(null);
+        setSessionError(null);
+        setAccountUnavailable(true);
+        return;
+      }
+      setAccountUnavailable(false);
       setSessionError(messageFromUnknown(error, 'Could not load your PayPing account.'));
     }
   }, []);
@@ -93,10 +105,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       profile,
       gmail,
       sessionError,
+      accountUnavailable,
       refreshSession,
       signOut,
     }),
-    [firebaseUser, gmail, initializing, profile, refreshSession, sessionError, signOut],
+    [
+      accountUnavailable,
+      firebaseUser,
+      gmail,
+      initializing,
+      profile,
+      refreshSession,
+      sessionError,
+      signOut,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

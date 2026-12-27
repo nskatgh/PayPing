@@ -38,6 +38,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   },
   getMessaging: () => ({}),
   getToken: jest.fn(async () => 'test-token'),
+  hasPermission: jest.fn(async () => 1),
   onTokenRefresh: () => jest.fn(),
   requestPermission: jest.fn(async () => 1),
   getInitialNotification: jest.fn(async () => null),

@@ -1,18 +1,33 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { messageFromUnknown } from '../api/errors';
 import { useSession } from '../auth/SessionProvider';
-import { colors } from '../theme';
+import { PrimaryButton, TextButton } from '../components/Button';
+import { StatusBanner } from '../components/StatusBanner';
+import { SUPPORTED_BANK_NAMES } from '../filters';
+import type { RootStackParamList } from '../navigation/types';
+import { colors, radii, spacing } from '../theme';
 
-export function ConnectGmailScreen() {
+type Props = NativeStackScreenProps<RootStackParamList, 'ConnectGmail'>;
+
+export function ConnectGmailScreen({ navigation }: Props) {
   const { gmail, refreshSession, signOut } = useSession();
   const [busy, setBusy] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [consented, setConsented] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const expiresAtRef = useRef<number | null>(null);
-  const reconnect = gmail?.status === 'reconnect_required';
+  const reconnect = gmail?.status === 'reconnect_required' || Boolean(gmail?.gmailAddress);
+  const previouslyDisconnected = gmail?.status === 'disconnected' && Boolean(gmail.gmailAddress);
+
+  const goToApp = useCallback(() => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Main' }],
+    });
+  }, [navigation]);
 
   const checkConnection = useCallback(async () => {
     try {
@@ -20,13 +35,14 @@ export function ConnectGmailScreen() {
       if (connection.status === 'connected') {
         await refreshSession();
         setPolling(false);
+        goToApp();
         return true;
       }
     } catch (caught) {
       setError(messageFromUnknown(caught, 'Could not check Gmail connection.'));
     }
     return false;
-  }, [refreshSession]);
+  }, [goToApp, refreshSession]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
@@ -76,57 +92,117 @@ export function ConnectGmailScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <View style={styles.container}>
-        <Text style={styles.title}>{reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</Text>
-        <Text style={styles.body}>
-          PayPing reads bank emails in Gmail to detect UPI activity. Access is
-          read-only (`gmail.readonly`). PayPing does not send mail and does not store
-          Gmail refresh tokens on this device.
-        </Text>
-        <Text style={styles.note}>
-          Google opens in the system browser. After you finish, return to PayPing.
-        </Text>
-        {gmail?.gmailAddress ? (
-          <Text style={styles.note}>Last connected account: {gmail.gmailAddress}</Text>
-        ) : null}
-        {polling ? (
-          <Text style={styles.note}>Waiting for Gmail connection to complete…</Text>
-        ) : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}
-          disabled={busy}
-          onPress={onConnect}
-          style={styles.button}>
-          <Text style={styles.buttonText}>
-            {busy ? 'Opening Google…' : reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}
-          </Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => signOut()} style={styles.secondary}>
-          <Text style={styles.secondaryText}>Sign out</Text>
-        </Pressable>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
+      <Text style={styles.title}>{reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</Text>
+      <Text style={styles.body}>
+        PayPing reads bank emails in Gmail to detect credit and debit activity. Access is read-only.
+        PayPing does not send mail, and Gmail refresh tokens stay on the server.
+      </Text>
+      <View style={styles.checklist}>
+        <Text style={styles.item}>Reads bank alert emails from {SUPPORTED_BANK_NAMES}.</Text>
+        <Text style={styles.item}>Does not send, delete, or change mail.</Text>
+        <Text style={styles.item}>Does not store Gmail refresh tokens on this device.</Text>
       </View>
-    </SafeAreaView>
+      {gmail?.gmailAddress ? (
+        <Text style={styles.note}>Last connected account: {gmail.gmailAddress}</Text>
+      ) : null}
+      {previouslyDisconnected ? (
+        <StatusBanner
+          title="Gmail is disconnected"
+          message="Already detected transactions stay in PayPing until you delete the account."
+        />
+      ) : null}
+      {gmail?.status === 'reconnect_required' ? (
+        <StatusBanner
+          tone="warning"
+          title="Reconnect needed"
+          message="Google access expired or was revoked. Reconnect to resume reading new bank emails."
+        />
+      ) : null}
+      {polling ? (
+        <StatusBanner
+          title="Waiting for Google"
+          message="Finish Gmail access in the system browser, then return to PayPing."
+        />
+      ) : null}
+      {error ? (
+        <StatusBanner
+          tone="danger"
+          title="Could not connect Gmail"
+          message={error}
+          actionLabel="Try again"
+          onAction={() => {
+            onConnect().catch(() => undefined);
+          }}
+        />
+      ) : null}
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: consented }}
+        accessibilityLabel="I understand PayPing will read bank emails in this Gmail account"
+        onPress={() => setConsented(value => !value)}
+        style={styles.consent}>
+        <View style={[styles.box, consented ? styles.boxChecked : null]}>
+          {consented ? <Text style={styles.check}>✓</Text> : null}
+        </View>
+        <Text style={styles.consentText}>
+          I understand PayPing will read bank emails in this Gmail account.
+        </Text>
+      </Pressable>
+      <PrimaryButton
+        label={
+          busy ? 'Opening Google…' : reconnect ? 'Reconnect Gmail' : 'Connect Gmail'
+        }
+        disabled={busy || polling || !consented}
+        onPress={onConnect}
+      />
+      {gmail?.gmailAddress ? (
+        <View style={styles.secondary}>
+          <TextButton label="View detected transactions" onPress={goToApp} />
+        </View>
+      ) : null}
+      <TextButton label="Sign out" tone="muted" onPress={() => signOut()} />
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  container: { flex: 1, padding: 24, justifyContent: 'center' },
-  title: { fontSize: 28, fontWeight: '800', color: colors.text, marginBottom: 12 },
+  scroll: { flex: 1, backgroundColor: colors.background },
+  container: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  title: { fontSize: 28, fontWeight: '800', color: colors.text, marginBottom: spacing.md },
   body: { fontSize: 16, lineHeight: 24, color: colors.text },
-  note: { marginTop: 12, fontSize: 14, lineHeight: 20, color: colors.muted },
-  error: { marginTop: 16, color: colors.danger, fontSize: 14 },
-  button: {
-    marginTop: 24,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
+  checklist: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.md,
   },
-  buttonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  secondary: { marginTop: 16, alignItems: 'center' },
-  secondaryText: { color: colors.primary, fontSize: 15, fontWeight: '600' },
+  item: { color: colors.text, lineHeight: 22 },
+  note: { marginBottom: spacing.md, fontSize: 14, lineHeight: 20, color: colors.muted },
+  consent: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    alignItems: 'flex-start',
+    marginBottom: spacing.lg,
+    marginTop: spacing.sm,
+  },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  boxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  check: { color: colors.onPrimary, fontWeight: '800', fontSize: 14 },
+  consentText: { flex: 1, color: colors.text, lineHeight: 22 },
+  secondary: { marginTop: spacing.sm },
 });

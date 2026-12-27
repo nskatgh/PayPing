@@ -1,26 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { messageFromUnknown } from '../api/errors';
-import { useSession } from '../auth/SessionProvider';
+import { Chip } from '../components/Chip';
 import { ScreenState } from '../components/ScreenState';
+import { StatusBanner } from '../components/StatusBanner';
 import { TransactionRow } from '../components/TransactionRow';
-import { daysAgoIso, formatInr } from '../format';
-import type { RootStackParamList } from '../navigation/types';
-import { colors } from '../theme';
+import { PERIODS } from '../filters';
+import { daysAgoIso, formatDateTime, formatInr } from '../format';
+import type { MainTabParamList, RootStackParamList } from '../navigation/types';
+import { colors, radii, spacing } from '../theme';
 
-const PERIODS = [
-  { label: '7 days', days: 7 },
-  { label: '30 days', days: 30 },
-  { label: '90 days', days: 90 },
-];
+type DashboardNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'Dashboard'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 export function DashboardScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { gmail } = useSession();
+  const navigation = useNavigation<DashboardNavigation>();
   const [days, setDays] = useState(30);
   const range = useMemo(() => daysAgoIso(days), [days]);
 
@@ -29,9 +31,13 @@ export function DashboardScreen() {
     queryFn: () => api.getDashboardSummary(range.from, range.to),
   });
   const recentQuery = useQuery({
-    queryKey: ['transactions', 'recent'],
-    queryFn: () => api.listTransactions({ limit: 5 }),
+    queryKey: ['transactions', 'recent', range.from, range.to],
+    queryFn: () => api.listTransactions({ from: range.from, to: range.to, limit: 5 }),
   });
+
+  const openTransactions = (direction?: string) => {
+    navigation.navigate('Transactions', { direction, days });
+  };
 
   if (summaryQuery.isLoading && recentQuery.isLoading) {
     return <ScreenState loading title="Loading dashboard" message="Fetching detected totals." />;
@@ -52,6 +58,7 @@ export function DashboardScreen() {
   }
 
   const summary = summaryQuery.data;
+  const lastUpdated = Math.max(summaryQuery.dataUpdatedAt, recentQuery.dataUpdatedAt);
 
   return (
     <ScrollView
@@ -67,37 +74,46 @@ export function DashboardScreen() {
         />
       }>
       <Text style={styles.kicker}>Detected from bank email</Text>
-      <Text style={styles.status}>
-        Gmail: {gmail?.status === 'connected' ? gmail.gmailAddress || 'Connected' : gmail?.status}
-      </Text>
+      {lastUpdated ? (
+        <Text style={styles.updated}>Last updated {formatDateTime(new Date(lastUpdated).toISOString())}</Text>
+      ) : null}
       <View style={styles.periodRow}>
         {PERIODS.map(period => (
-          <Pressable
+          <Chip
             key={period.days}
+            label={period.label}
+            selected={days === period.days}
             onPress={() => setDays(period.days)}
-            style={[styles.chip, days === period.days ? styles.chipActive : null]}>
-            <Text style={[styles.chipText, days === period.days ? styles.chipTextActive : null]}>
-              {period.label}
-            </Text>
-          </Pressable>
+          />
         ))}
       </View>
       <View style={styles.cardRow}>
-        <View style={styles.card}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View detected credits"
+          onPress={() => openTransactions('credit')}
+          style={styles.card}>
           <Text style={styles.cardLabel}>Detected credits</Text>
           <Text style={styles.credit}>{formatInr(summary?.detectedCreditTotal ?? 0)}</Text>
           <Text style={styles.cardMeta}>{summary?.detectedCreditCount ?? 0} items</Text>
-        </View>
-        <View style={styles.card}>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View detected debits"
+          onPress={() => openTransactions('debit')}
+          style={styles.card}>
           <Text style={styles.cardLabel}>Detected debits</Text>
           <Text style={styles.debit}>{formatInr(summary?.detectedDebitTotal ?? 0)}</Text>
           <Text style={styles.cardMeta}>{summary?.detectedDebitCount ?? 0} items</Text>
-        </View>
+        </Pressable>
       </View>
-      <Text style={styles.disclaimer}>
-        {summary?.description ||
-          'Totals of detected transactions imported from bank email. These are not account balances.'}
-      </Text>
+      <StatusBanner
+        title="These are not account balances"
+        message={
+          summary?.description ||
+          'Totals of detected transactions imported from bank email. These are not account balances.'
+        }
+      />
       <Text style={styles.section}>Recent detections</Text>
       {recentQuery.isError ? (
         <Text style={styles.empty}>
@@ -105,9 +121,14 @@ export function DashboardScreen() {
         </Text>
       ) : null}
       {recentQuery.data?.items.length === 0 ? (
-        <Text style={styles.empty}>
-          No UPI activity has been detected from bank email yet.
-        </Text>
+        <View>
+          <Text style={styles.empty}>No detections in this period.</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('Transactions', { days: null })}>
+            <Text style={styles.link}>View all transactions</Text>
+          </Pressable>
+        </View>
       ) : null}
       {recentQuery.data?.items.map(item => (
         <TransactionRow
@@ -122,35 +143,24 @@ export function DashboardScreen() {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 32 },
-  kicker: { color: colors.primaryDark, fontWeight: '700', marginBottom: 4 },
-  status: { color: colors.muted, marginBottom: 12 },
-  periodRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  chip: {
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.chip, borderColor: colors.primary },
-  chipText: { color: colors.muted, fontWeight: '600' },
-  chipTextActive: { color: colors.primaryDark },
-  cardRow: { flexDirection: 'row', gap: 12 },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  kicker: { color: colors.primaryDark, fontWeight: '700', marginBottom: spacing.xs },
+  updated: { color: colors.muted, marginBottom: spacing.md },
+  periodRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
+  cardRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   card: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
   },
   cardLabel: { color: colors.muted, fontSize: 13 },
-  credit: { marginTop: 8, color: colors.credit, fontSize: 20, fontWeight: '800' },
-  debit: { marginTop: 8, color: colors.debit, fontSize: 20, fontWeight: '800' },
-  cardMeta: { marginTop: 4, color: colors.muted },
-  disclaimer: { marginTop: 12, color: colors.muted, lineHeight: 20 },
-  section: { marginTop: 20, marginBottom: 10, fontSize: 18, fontWeight: '700', color: colors.text },
-  empty: { color: colors.muted, marginBottom: 12 },
+  credit: { marginTop: spacing.sm, color: colors.credit, fontSize: 20, fontWeight: '800' },
+  debit: { marginTop: spacing.sm, color: colors.debit, fontSize: 20, fontWeight: '800' },
+  cardMeta: { marginTop: spacing.xs, color: colors.muted },
+  section: { marginTop: spacing.sm, marginBottom: spacing.md, fontSize: 18, fontWeight: '700', color: colors.text },
+  empty: { color: colors.muted, marginBottom: spacing.sm },
+  link: { color: colors.primary, fontWeight: '700', marginBottom: spacing.md },
 });

@@ -1,16 +1,37 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import {
+  Alert,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSession } from '../auth/SessionProvider';
 import { api } from '../api/client';
 import { messageFromUnknown } from '../api/errors';
 import type { NotificationPreferences } from '../api/types';
+import { DangerButton, PrimaryButton, SecondaryButton, TextButton } from '../components/Button';
+import { SectionCard } from '../components/SectionCard';
+import { StatusBanner } from '../components/StatusBanner';
 import {
   APP_VERSION,
   PRIVACY_POLICY_URL,
   SUPPORT_EMAIL,
   TERMS_URL,
 } from '../config';
-import { colors } from '../theme';
+import { formatGmailStatus } from '../format';
+import type { RootStackParamList } from '../navigation/types';
+import {
+  getNotificationPermissionState,
+  type NotificationPermissionState,
+} from '../notifications/push';
+import { colors, radii, spacing } from '../theme';
 
 const defaultPreferences: NotificationPreferences = {
   notifyCredits: true,
@@ -19,10 +40,13 @@ const defaultPreferences: NotificationPreferences = {
 };
 
 export function SettingsScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { gmail, profile, refreshSession, signOut } = useSession();
   const [message, setMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [preferences, setPreferences] = useState<NotificationPreferences>(defaultPreferences);
+  const [permission, setPermission] = useState<NotificationPermissionState>('unknown');
 
   const loadPreferences = useCallback(async () => {
     try {
@@ -33,9 +57,20 @@ export function SettingsScreen() {
     }
   }, []);
 
+  const loadPermission = useCallback(async () => {
+    setPermission(await getNotificationPermissionState());
+  }, []);
+
   useEffect(() => {
     loadPreferences().catch(() => undefined);
-  }, [loadPreferences]);
+    loadPermission().catch(() => undefined);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        loadPermission().catch(() => undefined);
+      }
+    });
+    return () => subscription.remove();
+  }, [loadPermission, loadPreferences]);
 
   const disconnect = () => {
     Alert.alert(
@@ -71,9 +106,11 @@ export function SettingsScreen() {
     const next = { ...preferences, ...patch };
     setPreferences(next);
     setMessage(null);
+    setSaved(null);
     try {
-      const saved = await api.updateNotificationPreferences(next);
-      setPreferences(saved);
+      const savedPreferences = await api.updateNotificationPreferences(next);
+      setPreferences(savedPreferences);
+      setSaved('Saved');
     } catch (error) {
       setPreferences(preferences);
       setMessage(messageFromUnknown(error, 'Could not update notification preferences.'));
@@ -83,14 +120,27 @@ export function SettingsScreen() {
   const deleteAccount = () => {
     Alert.alert(
       'Delete account and data?',
-      'This permanently removes your PayPing account, Gmail connection, detected transactions, devices, and queued notifications. This cannot be undone.',
+      'This permanently removes your PayPing account, Gmail connection, detected transactions, devices, and queued notifications.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'Continue',
           style: 'destructive',
           onPress: () => {
-            deleteAccountConfirmed().catch(() => undefined);
+            Alert.alert(
+              'Delete permanently?',
+              'This cannot be undone. PayPing will disconnect Gmail and remove stored data.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: () => {
+                    deleteAccountConfirmed().catch(() => undefined);
+                  },
+                },
+              ],
+            );
           },
         },
       ],
@@ -109,76 +159,123 @@ export function SettingsScreen() {
     }
   };
 
+  const permissionLabel =
+    permission === 'allowed'
+      ? 'Notifications are allowed on this device.'
+      : permission === 'denied'
+        ? 'Notifications are off. Transaction history still works.'
+        : 'Notification permission has not been confirmed yet.';
+
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      <Text style={styles.section}>Account</Text>
-      <Text style={styles.value}>{profile?.email || 'Signed in'}</Text>
-      <Text style={styles.section}>Gmail</Text>
-      <Text style={styles.value}>
-        {gmail?.gmailAddress || 'No Gmail account connected'} · {gmail?.status}
-      </Text>
-      <Text style={styles.note}>
-        Disconnect stops new Gmail reads. Detected transactions remain until you delete the account.
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy || gmail?.status === 'disconnected'}
-        onPress={disconnect}
-        style={styles.button}>
-        <Text style={styles.buttonText}>{busy ? 'Working…' : 'Disconnect Gmail'}</Text>
-      </Pressable>
+      <SectionCard title="Account">
+        <Text style={styles.value}>{profile?.email || 'Signed in'}</Text>
+      </SectionCard>
+
+      <SectionCard title="Gmail">
+        <Text style={styles.value}>{gmail?.gmailAddress || 'No Gmail account connected'}</Text>
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>{formatGmailStatus(gmail?.status)}</Text>
+        </View>
+        <Text style={styles.note}>
+          Disconnect stops new Gmail reads. Detected transactions remain until you delete the account.
+        </Text>
+        {gmail?.status === 'connected' ? (
+          <View style={styles.action}>
+            <PrimaryButton
+              label={busy ? 'Working…' : 'Disconnect Gmail'}
+              disabled={busy}
+              onPress={disconnect}
+            />
+          </View>
+        ) : (
+          <View style={styles.action}>
+            <StatusBanner
+              title={
+                gmail?.status === 'reconnect_required'
+                  ? 'Reconnect needed'
+                  : 'History is still available'
+              }
+              message="Already detected transactions stay in PayPing. Reconnect to resume reading new bank emails."
+            />
+            <PrimaryButton
+              label="Reconnect Gmail"
+              onPress={() => navigation.navigate('ConnectGmail')}
+            />
+          </View>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Notifications">
+        <Text style={styles.note}>{permissionLabel}</Text>
+        {permission !== 'allowed' ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => Linking.openSettings().catch(() => undefined)}>
+            <Text style={styles.link}>Open system settings</Text>
+          </Pressable>
+        ) : null}
+        <Text style={styles.note}>
+          PayPing asks for notification permission after sign-in. Lock-screen text stays minimal.
+        </Text>
+        <PreferenceRow
+          label="Credit detections"
+          value={preferences.notifyCredits}
+          onValueChange={value => {
+            updatePreference({ notifyCredits: value }).catch(() => undefined);
+          }}
+        />
+        <PreferenceRow
+          label="Debit detections"
+          value={preferences.notifyDebits}
+          onValueChange={value => {
+            updatePreference({ notifyDebits: value }).catch(() => undefined);
+          }}
+        />
+        <PreferenceRow
+          label="Failed, pending, refund, and reversal alerts"
+          value={preferences.notifyStatusUpdates}
+          onValueChange={value => {
+            updatePreference({ notifyStatusUpdates: value }).catch(() => undefined);
+          }}
+        />
+        {saved ? <Text style={styles.saved}>{saved}</Text> : null}
+      </SectionCard>
+
+      <SectionCard title="Privacy">
+        <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
+          <Text style={styles.link}>Privacy policy</Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL(TERMS_URL)}>
+          <Text style={styles.link}>Terms of service</Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>
+          <Text style={styles.link}>{SUPPORT_EMAIL}</Text>
+        </Pressable>
+        <Text style={styles.note}>App version {APP_VERSION}</Text>
+      </SectionCard>
+
       {message ? <Text style={styles.error}>{message}</Text> : null}
-      <Text style={styles.section}>Notifications</Text>
-      <Text style={styles.note}>
-        PayPing asks for notification permission after sign-in. If you deny it, transaction history still
-        works. Lock-screen text stays minimal.
-      </Text>
-      <PreferenceRow
-        label="Credit detections"
-        value={preferences.notifyCredits}
-        onValueChange={value => {
-          updatePreference({ notifyCredits: value }).catch(() => undefined);
-        }}
+
+      <SectionCard title="Danger zone">
+        <Text style={styles.note}>
+          Deletion disconnects Gmail, cancels queued notifications, and removes stored PayPing data.
+        </Text>
+        <View style={styles.action}>
+          <DangerButton
+            label={busy ? 'Working…' : 'Delete account and data'}
+            disabled={busy}
+            onPress={deleteAccount}
+          />
+        </View>
+      </SectionCard>
+
+      <SecondaryButton label="Sign out" disabled={busy} onPress={() => signOut()} />
+      <TextButton
+        label="Need help?"
+        tone="muted"
+        onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
       />
-      <PreferenceRow
-        label="Debit detections"
-        value={preferences.notifyDebits}
-        onValueChange={value => {
-          updatePreference({ notifyDebits: value }).catch(() => undefined);
-        }}
-      />
-      <PreferenceRow
-        label="Failed, pending, refund, and reversal alerts"
-        value={preferences.notifyStatusUpdates}
-        onValueChange={value => {
-          updatePreference({ notifyStatusUpdates: value }).catch(() => undefined);
-        }}
-      />
-      <Text style={styles.section}>Legal</Text>
-      <Pressable onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
-        <Text style={styles.link}>Privacy policy</Text>
-      </Pressable>
-      <Pressable onPress={() => Linking.openURL(TERMS_URL)}>
-        <Text style={styles.link}>Terms of service</Text>
-      </Pressable>
-      <Text style={styles.section}>Support</Text>
-      <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>
-        <Text style={styles.link}>{SUPPORT_EMAIL}</Text>
-      </Pressable>
-      <Text style={styles.note}>App version {APP_VERSION}</Text>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={deleteAccount}
-        style={styles.dangerButton}>
-        <Text style={styles.buttonText}>{busy ? 'Working…' : 'Delete account and data'}</Text>
-      </Pressable>
-      <Text style={styles.note}>
-        Deletion disconnects Gmail, cancels queued notifications, and removes stored PayPing data.
-      </Text>
-      <Pressable accessibilityRole="button" onPress={() => signOut()} style={styles.secondary}>
-        <Text style={styles.secondaryText}>Sign out</Text>
-      </Pressable>
     </ScrollView>
   );
 }
@@ -207,35 +304,28 @@ function PreferenceRow({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, paddingBottom: 32 },
-  section: { marginTop: 16, marginBottom: 6, color: colors.muted, fontWeight: '700' },
-  value: { color: colors.text, fontSize: 16 },
-  note: { color: colors.muted, lineHeight: 20, marginTop: 6 },
-  button: {
-    marginTop: 12,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  value: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  note: { color: colors.muted, lineHeight: 20, marginTop: spacing.sm },
+  action: { marginTop: spacing.md },
+  error: { marginBottom: spacing.md, color: colors.danger },
+  saved: { marginTop: spacing.sm, color: colors.primaryDark, fontWeight: '700' },
+  link: { color: colors.primary, fontWeight: '600', marginTop: spacing.sm, fontSize: 16 },
+  badge: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.sm,
+    backgroundColor: colors.chip,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
   },
-  dangerButton: {
-    marginTop: 16,
-    backgroundColor: colors.danger,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  buttonText: { color: '#FFFFFF', fontWeight: '700' },
-  error: { marginTop: 8, color: colors.danger },
-  link: { color: colors.primary, fontWeight: '600', marginBottom: 8, fontSize: 16 },
-  secondary: { marginTop: 24, alignItems: 'center' },
-  secondaryText: { color: colors.danger, fontWeight: '700', fontSize: 16 },
+  badgeText: { color: colors.primaryDark, fontWeight: '700' },
   preferenceRow: {
-    marginTop: 12,
+    marginTop: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: spacing.md,
   },
   preferenceLabel: { color: colors.text, flex: 1, fontSize: 16 },
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { TransactionListItem } from '../api/types';
 import { formatDateTime, formatDirection, formatInr, formatStatus } from '../format';
-import { colors } from '../theme';
+import { colors, radii, spacing } from '../theme';
 
 type Props = {
   item: TransactionListItem;
@@ -19,10 +19,11 @@ export function TransactionRow({ item, onPress }: Props) {
       style={styles.row}>
       <View style={styles.main}>
         <Text style={styles.title}>
-          {item.counterpartyName || item.bankName || 'UPI activity'}
+          {item.counterpartyName || item.bankName || 'Bank activity'}
         </Text>
         <Text style={styles.meta}>
           {formatDirection(item.direction)} · {formatStatus(item.status)}
+          {item.bankName ? ` · ${item.bankName}` : ''}
         </Text>
         <Text style={styles.meta}>{formatDateTime(item.transactionAt || item.firstDetectedAt)}</Text>
         <Text style={styles.provenance}>{item.provenance}</Text>
@@ -37,14 +38,14 @@ export function TransactionRow({ item, onPress }: Props) {
 const styles = StyleSheet.create({
   row: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 10,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: spacing.md,
   },
   main: {
     flex: 1,
@@ -55,12 +56,12 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   meta: {
-    marginTop: 4,
+    marginTop: spacing.xs,
     fontSize: 13,
     color: colors.muted,
   },
   provenance: {
-    marginTop: 6,
+    marginTop: spacing.sm,
     fontSize: 12,
     color: colors.primaryDark,
   },

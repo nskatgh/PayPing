@@ -3,11 +3,14 @@ import {
   AuthorizationStatus,
   getMessaging,
   getToken,
+  hasPermission,
   onTokenRefresh,
   requestPermission,
 } from '@react-native-firebase/messaging';
 import { api } from '../api/client';
 import { APP_VERSION } from '../config';
+
+export type NotificationPermissionState = 'allowed' | 'denied' | 'unknown';
 
 let registeredDeviceId: string | null = null;
 
@@ -32,6 +35,34 @@ async function requestNotificationPermission(): Promise<boolean> {
     status === AuthorizationStatus.PROVISIONAL ||
     status === AuthorizationStatus.EPHEMERAL
   );
+}
+
+export async function getNotificationPermissionState(): Promise<NotificationPermissionState> {
+  try {
+    if (Platform.OS === 'android' && Platform.Version >= 33) {
+      const granted = await PermissionsAndroid.check(
+        PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+      );
+      if (!granted) {
+        return 'denied';
+      }
+    }
+
+    const status = await hasPermission(getMessaging());
+    if (
+      status === AuthorizationStatus.AUTHORIZED ||
+      status === AuthorizationStatus.PROVISIONAL ||
+      status === AuthorizationStatus.EPHEMERAL
+    ) {
+      return 'allowed';
+    }
+    if (status === AuthorizationStatus.DENIED) {
+      return 'denied';
+    }
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }
 
 export async function registerPushDevice(): Promise<boolean> {

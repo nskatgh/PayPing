@@ -1,4 +1,11 @@
-import { daysAgoIso, formatDirection, formatInr, formatStatus } from '../format';
+import {
+  daysAgoIso,
+  formatDirection,
+  formatEventType,
+  formatGmailStatus,
+  formatInr,
+  formatStatus,
+} from '../format';
 
 test('formats INR amounts', () => {
   expect(formatInr(1250)).toContain('1,250');
@@ -11,6 +18,12 @@ test('labels missing amounts', () => {
 test('formats direction and status labels', () => {
   expect(formatDirection('credit')).toBe('Credit');
   expect(formatStatus('refunded')).toBe('Refunded');
+});
+
+test('maps Gmail and event statuses to friendly labels', () => {
+  expect(formatGmailStatus('reconnect_required')).toBe('Reconnect needed');
+  expect(formatGmailStatus('connected')).toBe('Connected');
+  expect(formatEventType('status_update')).toBe('Status update');
 });
 
 test('builds an ISO date range', () => {

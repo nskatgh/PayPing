@@ -24,6 +24,17 @@ export function messageFromUnknown(error: unknown, fallback: string): string {
   return fallback;
 }
 
+export function isAccountUnavailable(error: unknown): boolean {
+  if (!(error instanceof ApiError)) {
+    return false;
+  }
+  return (
+    error.status === 403 ||
+    error.title === 'Account unavailable' ||
+    error.detail.toLowerCase().includes('not available')
+  );
+}
+
 export async function readProblem(response: Response): Promise<ProblemDetails> {
   try {
     const payload = (await response.json()) as ProblemDetails;
