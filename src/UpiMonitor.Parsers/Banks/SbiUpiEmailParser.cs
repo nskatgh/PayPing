@@ -7,7 +7,7 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
 {
     public string ParserName => "sbi-upi-email";
 
-    public string Version => "1.1.0";
+    public string Version => "1.2.0";
 
     public string BankName => "State Bank of India";
 
@@ -54,6 +54,12 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
             return Build(TransactionEventType.Debit, transferDebit, text);
         }
 
+        var debitedInr = DebitedInrRegex().Match(text);
+        if (debitedInr.Success)
+        {
+            return Build(TransactionEventType.Debit, debitedInr, text);
+        }
+
         var credit = CreditRegex().Match(text);
         if (credit.Success)
         {
@@ -64,6 +70,12 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
         if (transferCredit.Success)
         {
             return Build(TransactionEventType.Credit, transferCredit, text);
+        }
+
+        var creditedInr = CreditedInrRegex().Match(text);
+        if (creditedInr.Success)
+        {
+            return Build(TransactionEventType.Credit, creditedInr, text);
         }
 
         if (LooksLikeTransaction(text))
@@ -123,14 +135,24 @@ public sealed partial class SbiUpiEmailParser : ITransactionEmailParser
     private static partial Regex CreditRegex();
 
     [GeneratedRegex(
-        @"A/C\s+(?<account>X+\d+)\s+has a debit(?:\s+by transfer)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
+        @"A/C\s+(?<account>X+\d+)\s+has a debit(?:\s+by\s+[A-Za-z]+)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TransferDebitRegex();
 
     [GeneratedRegex(
-        @"A/C\s+(?<account>X+\d+)\s+has a credit(?:\s+by transfer)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
+        @"A/C\s+(?<account>X+\d+)\s+has a credit(?:\s+by\s+[A-Za-z]+)?\s+of\s+(?:Rs\.?|INR|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TransferCreditRegex();
+
+    [GeneratedRegex(
+        @"A/C\s+(?<account>X+\d+)\s+Debited\s+(?:INR|Rs\.?|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})(?:\s*-?\s*Transferred to\s+(?<name>[A-Za-z][A-Za-z. ]{0,60}?))?(?:\.\s+Avl|\s+Avl|\.\s*$|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DebitedInrRegex();
+
+    [GeneratedRegex(
+        @"A/C\s+(?<account>X+\d+)\s+Credited\s+(?:INR|Rs\.?|₹)\s*(?<amount>[\d,]+\.\d{1,2})\s+on\s+(?<date>\d{2}/\d{2}/\d{2,4})(?:\s*-?\s*(?:Transferred|Received) from\s+(?<name>[A-Za-z][A-Za-z. ]{0,60}?))?(?:\.\s+Avl|\s+Avl|\.\s*$|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CreditedInrRegex();
 
     [GeneratedRegex(
         @"(?<amount>[\d,]+\.\d{1,2}).{0,80}(?:failed|unsuccessful|declined)",

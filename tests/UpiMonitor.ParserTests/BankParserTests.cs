@@ -66,7 +66,29 @@ public sealed class BankParserTests
         Assert.Equal(ParseConfidence.Medium, result.Confidence);
         Assert.Contains("UTR was not present.", result.Warnings);
         Assert.False(result.RequiresReview);
-        Assert.Equal("1.1.0", result.ParserVersion);
+        Assert.Equal("1.2.0", result.ParserVersion);
+    }
+
+    [Fact]
+    public void Sbi_parses_nach_debit_and_inr_debited_alerts()
+    {
+        var parser = new SbiUpiEmailParser();
+        var nach = parser.Parse(Message(
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            "Dear Customer, Your A/C XXXXX1234 has a debit by NACH of Rs 2,689.23 on 07/11/26. Avl Bal Rs 1,13,884.59. Download YONO - SBI"));
+        var inr = parser.Parse(Message(
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            "Your A/C XXXXX1234 Debited INR 27,300.00 on 19/12/26 -Transferred to Mrs. TEST USER. Avl Balance INR 23,389.83-SBI"));
+
+        Assert.Equal(TransactionEventType.Debit, nach.Events[0].EventType);
+        Assert.Equal(2689.23m, nach.Events[0].Amount);
+        Assert.False(nach.RequiresReview);
+        Assert.Equal(TransactionEventType.Debit, inr.Events[0].EventType);
+        Assert.Equal(27300.00m, inr.Events[0].Amount);
+        Assert.Equal("Mrs. TEST USER", inr.Events[0].CounterpartyName);
+        Assert.False(inr.RequiresReview);
     }
 
     [Fact]
