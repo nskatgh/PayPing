@@ -19,4 +19,6 @@ public sealed class GmailOptions
     public int SyncRetryDelaySeconds { get; set; } = 30;
 
     public int ReconciliationIntervalMinutes { get; set; } = 30;
+
+    public bool AllowForwardedBankMail { get; set; }
 }

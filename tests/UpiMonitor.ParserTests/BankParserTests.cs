@@ -63,6 +63,53 @@ public sealed class BankParserTests
         Assert.Equal(MessageClassification.NonTransaction, classifier.Classify(other));
         Assert.Equal(MessageClassification.NonTransaction, classifier.Classify(forwarded));
         Assert.Null(registry.Select(other));
+        Assert.Null(registry.Select(forwarded));
+    }
+
+    [Fact]
+    public void Forwarded_bank_mail_is_rewritten_from_original_sender()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var classifier = new MessageClassifier(registry);
+        var body = """
+            ---------- Forwarded message ---------
+            From: SBI <cbsalerts.sbi@alerts.sbi.co.in>
+            Date: Mon, 1 Oct 2026
+            Subject: UPI debit
+            To: user@gmail.com
+
+            """ + Read("sbi-debit.txt");
+        var forwarded = Message("User <user@gmail.com>", "Fwd: UPI debit", body);
+
+        var rewritten = ForwardedBankMail.TryRewrite(forwarded, registry);
+
+        Assert.NotNull(rewritten);
+        Assert.Equal("SBI <cbsalerts.sbi@alerts.sbi.co.in>", rewritten.From);
+        Assert.Equal("sbi-upi-email", registry.Select(rewritten)?.ParserName);
+        Assert.Equal(MessageClassification.Transaction, classifier.Classify(rewritten));
+        Assert.Equal(450.00m, registry.Select(rewritten)!.Parse(rewritten).Events[0].Amount);
+    }
+
+    [Fact]
+    public void Forwarded_bank_mail_can_use_template_when_original_sender_is_missing()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var forwarded = Message("User <user@gmail.com>", "Fwd: UPI debit", Read("sbi-debit.txt"));
+
+        var rewritten = ForwardedBankMail.TryRewrite(forwarded, registry);
+
+        Assert.NotNull(rewritten);
+        Assert.Equal("sbi-upi-email", registry.Select(rewritten)?.ParserName);
+        Assert.Equal(450.00m, registry.Select(rewritten)!.Parse(rewritten).Events[0].Amount);
+    }
+
+    [Fact]
+    public void Unrelated_mail_is_not_rewritten_as_bank_mail()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var other = Message("Shop <noreply@store.example>", "Sale", "Thanks for shopping.");
+
+        Assert.Null(ForwardedBankMail.TryRewrite(other, registry));
     }
 
     [Fact]

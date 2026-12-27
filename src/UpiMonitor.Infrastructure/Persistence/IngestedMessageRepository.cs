@@ -63,6 +63,31 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
             .ConfigureAwait(false);
     }
 
+    public async Task<int> RequeueIgnoredWithoutFailureAsync(
+        Guid gmailAccountId,
+        CancellationToken cancellationToken)
+    {
+        var ignored = await _dbContext.IngestedMessages
+            .Where(entity => entity.GmailAccountId == gmailAccountId
+                && entity.ProcessingStatus == MessageProcessingStatus.Ignored
+                && entity.FailureCode == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var message in ignored)
+        {
+            message.ProcessingStatus = MessageProcessingStatus.Received;
+            message.ProcessedAt = null;
+        }
+
+        if (ignored.Count > 0)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return ignored.Count;
+    }
+
     public async Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,

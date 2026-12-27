@@ -15,6 +15,10 @@ public interface IIngestedMessageRepository
         Guid gmailAccountId,
         CancellationToken cancellationToken);
 
+    Task<int> RequeueIgnoredWithoutFailureAsync(
+        Guid gmailAccountId,
+        CancellationToken cancellationToken);
+
     Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,

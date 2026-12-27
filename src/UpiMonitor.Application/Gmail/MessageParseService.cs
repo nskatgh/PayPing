@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Options;
 using UpiMonitor.Application.Abstractions;
+using UpiMonitor.Application.Common.Options;
 using UpiMonitor.Application.Transactions;
 using UpiMonitor.Domain.Entities;
 using UpiMonitor.Domain.Enums;
@@ -13,23 +15,31 @@ public sealed class MessageParseService : IMessageParseService
     private readonly IMessageClassifier _classifier;
     private readonly IParserRegistry _registry;
     private readonly ITransactionPersistenceService _transactionPersistence;
+    private readonly GmailOptions _gmailOptions;
 
     public MessageParseService(
         IIngestedMessageRepository messages,
         IGmailApiClient gmailApiClient,
         IMessageClassifier classifier,
         IParserRegistry registry,
-        ITransactionPersistenceService transactionPersistence)
+        ITransactionPersistenceService transactionPersistence,
+        IOptions<GmailOptions> gmailOptions)
     {
         _messages = messages;
         _gmailApiClient = gmailApiClient;
         _classifier = classifier;
         _registry = registry;
         _transactionPersistence = transactionPersistence;
+        _gmailOptions = gmailOptions.Value;
     }
 
     public async Task ParsePendingAsync(GmailAccount account, string accessToken, CancellationToken cancellationToken)
     {
+        if (_gmailOptions.AllowForwardedBankMail)
+        {
+            await _messages.RequeueIgnoredWithoutFailureAsync(account.Id, cancellationToken).ConfigureAwait(false);
+        }
+
         var pending = await _messages.FindPendingParseAsync(account.Id, cancellationToken).ConfigureAwait(false);
         foreach (var message in pending)
         {
@@ -66,6 +76,11 @@ public sealed class MessageParseService : IMessageParseService
             content.Subject,
             content.BodyText,
             content.InternalDate);
+        if (_gmailOptions.AllowForwardedBankMail)
+        {
+            email = ForwardedBankMail.TryRewrite(email, _registry) ?? email;
+        }
+
         var classification = _classifier.Classify(email);
         if (classification == MessageClassification.NonTransaction)
         {
@@ -75,7 +90,7 @@ public sealed class MessageParseService : IMessageParseService
                     MessageProcessingStatus.Ignored,
                     null,
                     null,
-                    null,
+                    _gmailOptions.AllowForwardedBankMail ? "not_bank_sender" : null,
                     cancellationToken)
                 .ConfigureAwait(false);
             return;
@@ -111,7 +126,9 @@ public sealed class MessageParseService : IMessageParseService
                 : MessageProcessingStatus.Parsed;
         var failureCode = status == MessageProcessingStatus.ReviewRequired
             ? result.Warnings.FirstOrDefault() ?? "review_required"
-            : null;
+            : status == MessageProcessingStatus.Ignored && _gmailOptions.AllowForwardedBankMail
+                ? "not_bank_sender"
+                : null;
 
         await _messages.SaveParseResultAsync(
                 message.Id,
