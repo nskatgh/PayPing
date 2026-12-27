@@ -5,6 +5,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSession } from '../auth/SessionProvider';
 import { BrandMark } from '../components/BrandMark';
+import { DashboardStatusButton } from '../components/DashboardStatusButton';
+import { TransactionsFiltersButton } from '../components/TransactionsFiltersButton';
 import { ScreenState } from '../components/ScreenState';
 import {
   DashboardTabIcon,
@@ -18,7 +20,9 @@ import { SignInScreen } from '../screens/SignInScreen';
 import { TransactionDetailScreen } from '../screens/TransactionDetailScreen';
 import { TransactionListScreen } from '../screens/TransactionListScreen';
 import { colors } from '../theme';
+import { pressDashboardStatus } from './dashboardStatus';
 import { navigationRef, openPendingTransaction } from './navigationRef';
+import { pressTransactionsFilters } from './transactionsFilters';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -26,6 +30,14 @@ const Tabs = createBottomTabNavigator<MainTabParamList>();
 
 function DashboardBrandHeader() {
   return <BrandMark />;
+}
+
+function DashboardHeaderRight() {
+  return <DashboardStatusButton onPress={pressDashboardStatus} />;
+}
+
+function TransactionsHeaderRight() {
+  return <TransactionsFiltersButton onPress={pressTransactionsFilters} />;
 }
 
 function TabBarLabel({
@@ -72,6 +84,7 @@ function MainTabs() {
           title: 'PayPing',
           headerTitle: DashboardBrandHeader,
           headerTitleAlign: 'left',
+          headerRight: DashboardHeaderRight,
           tabBarLabel: 'Dashboard',
           tabBarIcon: DashboardTabIcon,
         }}
@@ -81,6 +94,7 @@ function MainTabs() {
         component={TransactionListScreen}
         options={{
           title: 'Transactions',
+          headerRight: TransactionsHeaderRight,
           tabBarLabel: 'Transactions',
           tabBarIcon: TransactionsTabIcon,
         }}

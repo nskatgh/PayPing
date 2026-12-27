@@ -22,6 +22,7 @@ import { SegmentedControl } from '../components/SegmentedControl';
 import { TransactionRow } from '../components/TransactionRow';
 import { LIST_PERIODS, SUPPORTED_BANKS } from '../filters';
 import { daysAgoIso } from '../format';
+import { setTransactionsFiltersPressHandler } from '../navigation/transactionsFilters';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radii, spacing } from '../theme';
 
@@ -84,20 +85,11 @@ function TransactionListHeader({
         autoCapitalize="none"
         returnKeyType="search"
       />
-      <View style={styles.filterBar}>
-        <View style={styles.chipRow}>
-          <Chip label={periodLabel} selected onPress={onOpenFilters} />
-          <Chip label={bankLabel} selected onPress={onOpenFilters} />
-          <Chip label={directionLabel} selected onPress={onOpenFilters} />
-          <Chip label={statusLabel} selected onPress={onOpenFilters} />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open filters"
-          onPress={onOpenFilters}
-          style={styles.filterButton}>
-          <Text style={styles.filterButtonText}>Filters</Text>
-        </Pressable>
+      <View style={styles.chipRow}>
+        <Chip label={periodLabel} selected onPress={onOpenFilters} />
+        <Chip label={bankLabel} selected onPress={onOpenFilters} />
+        <Chip label={directionLabel} selected onPress={onOpenFilters} />
+        <Chip label={statusLabel} selected onPress={onOpenFilters} />
       </View>
       <View style={styles.metaRow}>
         <Text style={styles.count}>{countLabel}</Text>
@@ -138,6 +130,11 @@ export function TransactionListScreen() {
       setDays(route.params.days ?? null);
     }
   }, [route.params?.days, route.params?.direction]);
+
+  useEffect(() => {
+    setTransactionsFiltersPressHandler(() => setFiltersOpen(true));
+    return () => setTransactionsFiltersPressHandler(null);
+  }, []);
 
   const filters = useMemo(() => {
     const range = days ? daysAgoIso(days) : undefined;
@@ -180,18 +177,67 @@ export function TransactionListScreen() {
     setDebouncedQuery('');
   };
 
+  const filtersModal = (
+    <Modal
+      visible={filtersOpen}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setFiltersOpen(false)}>
+      <View style={styles.modalRoot}>
+        <Pressable style={styles.backdrop} onPress={() => setFiltersOpen(false)} />
+        <View style={styles.sheet}>
+          <Text style={styles.sheetTitle}>Filters</Text>
+          <Text style={styles.groupLabel}>Period</Text>
+          <SegmentedControl
+            options={LIST_PERIODS.map(option => ({ label: option.label, value: option.days }))}
+            value={days}
+            onChange={setDays}
+          />
+          <Text style={styles.groupLabel}>Bank</Text>
+          <SegmentedControl options={BANK_OPTIONS} value={bank} onChange={setBank} />
+          <Text style={styles.groupLabel}>Type</Text>
+          <SegmentedControl options={DIRECTIONS} value={direction} onChange={setDirection} />
+          <Text style={styles.groupLabel}>Status</Text>
+          <SegmentedControl options={STATUSES} value={status} onChange={setStatus} />
+          <View style={styles.sheetActions}>
+            {extraFiltersActive ? (
+              <TextButton
+                label="Reset filters"
+                onPress={() => {
+                  setDirection(undefined);
+                  setStatus(undefined);
+                  setBank(undefined);
+                  setDays(null);
+                }}
+              />
+            ) : null}
+            <PrimaryButton label="Show results" onPress={() => setFiltersOpen(false)} />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
   if (listQuery.isLoading && !listQuery.data) {
-    return <ScreenState loading title="Loading transactions" />;
+    return (
+      <View style={styles.container}>
+        <ScreenState loading title="Loading transactions" />
+        {filtersModal}
+      </View>
+    );
   }
 
   if (listQuery.isError && !listQuery.data) {
     return (
-      <ScreenState
-        title="Could not load transactions"
-        message={messageFromUnknown(listQuery.error, 'Try again in a moment.')}
-        actionLabel="Try again"
-        onAction={() => listQuery.refetch()}
-      />
+      <View style={styles.container}>
+        <ScreenState
+          title="Could not load transactions"
+          message={messageFromUnknown(listQuery.error, 'Try again in a moment.')}
+          actionLabel="Try again"
+          onAction={() => listQuery.refetch()}
+        />
+        {filtersModal}
+      </View>
     );
   }
 
@@ -246,44 +292,7 @@ export function TransactionListScreen() {
           />
         )}
       />
-      <Modal
-        visible={filtersOpen}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setFiltersOpen(false)}>
-        <View style={styles.modalRoot}>
-          <Pressable style={styles.backdrop} onPress={() => setFiltersOpen(false)} />
-          <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>Filters</Text>
-            <Text style={styles.groupLabel}>Period</Text>
-            <SegmentedControl
-              options={LIST_PERIODS.map(option => ({ label: option.label, value: option.days }))}
-              value={days}
-              onChange={setDays}
-            />
-            <Text style={styles.groupLabel}>Bank</Text>
-            <SegmentedControl options={BANK_OPTIONS} value={bank} onChange={setBank} />
-            <Text style={styles.groupLabel}>Type</Text>
-            <SegmentedControl options={DIRECTIONS} value={direction} onChange={setDirection} />
-            <Text style={styles.groupLabel}>Status</Text>
-            <SegmentedControl options={STATUSES} value={status} onChange={setStatus} />
-            <View style={styles.sheetActions}>
-              {extraFiltersActive ? (
-                <TextButton
-                  label="Reset filters"
-                  onPress={() => {
-                    setDirection(undefined);
-                    setStatus(undefined);
-                    setBank(undefined);
-                    setDays(null);
-                  }}
-                />
-              ) : null}
-              <PrimaryButton label="Show results" onPress={() => setFiltersOpen(false)} />
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {filtersModal}
     </View>
   );
 }
@@ -301,25 +310,12 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.md,
   },
-  filterBar: {
+  chipRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    flexWrap: 'nowrap',
     gap: spacing.sm,
     marginBottom: spacing.md,
   },
-  chipRow: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  filterButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  filterButtonText: { color: colors.onPrimary, fontWeight: '700' },
   metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

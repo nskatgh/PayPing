@@ -1,5 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import { useNavigation } from '@react-navigation/native';
@@ -7,12 +15,14 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { messageFromUnknown } from '../api/errors';
+import { useSession } from '../auth/SessionProvider';
 import { Chip } from '../components/Chip';
 import { ScreenState } from '../components/ScreenState';
 import { StatusBanner } from '../components/StatusBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { PERIODS } from '../filters';
 import { daysAgoIso, formatDateTime, formatInr } from '../format';
+import { setDashboardStatusPressHandler } from '../navigation/dashboardStatus';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { colors, radii, spacing } from '../theme';
 
@@ -23,7 +33,9 @@ type DashboardNavigation = CompositeNavigationProp<
 
 export function DashboardScreen() {
   const navigation = useNavigation<DashboardNavigation>();
-  const [days, setDays] = useState(30);
+  const { gmail } = useSession();
+  const [days, setDays] = useState(7);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
   const range = useMemo(() => daysAgoIso(days), [days]);
 
   const summaryQuery = useQuery({
@@ -38,6 +50,19 @@ export function DashboardScreen() {
   const openTransactions = (direction?: string) => {
     navigation.navigate('Transactions', { direction, days });
   };
+
+  const onStatusPress = useCallback(() => {
+    if (gmail?.status === 'connected') {
+      setProvenanceOpen(true);
+      return;
+    }
+    navigation.navigate('ConnectGmail');
+  }, [gmail?.status, navigation]);
+
+  useEffect(() => {
+    setDashboardStatusPressHandler(onStatusPress);
+    return () => setDashboardStatusPressHandler(null);
+  }, [onStatusPress]);
 
   if (summaryQuery.isLoading && recentQuery.isLoading) {
     return <ScreenState loading title="Loading dashboard" message="Fetching detected totals." />;
@@ -73,10 +98,6 @@ export function DashboardScreen() {
           }}
         />
       }>
-      <Text style={styles.kicker}>Detected from bank email</Text>
-      {lastUpdated ? (
-        <Text style={styles.updated}>Last updated {formatDateTime(new Date(lastUpdated).toISOString())}</Text>
-      ) : null}
       <View style={styles.periodRow}>
         {PERIODS.map(period => (
           <Chip
@@ -137,6 +158,37 @@ export function DashboardScreen() {
           onPress={() => navigation.navigate('TransactionDetail', { transactionId: item.id })}
         />
       ))}
+      <Modal
+        visible={provenanceOpen}
+        animationType="fade"
+        transparent
+        onRequestClose={() => setProvenanceOpen(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable style={styles.backdrop} onPress={() => setProvenanceOpen(false)} />
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle}>Detected from bank email</Text>
+            <Text style={styles.sheetBody}>
+              These figures come from bank alerts found in the connected Gmail account. They are
+              not account balances.
+            </Text>
+            {gmail?.gmailAddress ? (
+              <Text style={styles.sheetMeta}>Watching {gmail.gmailAddress}</Text>
+            ) : null}
+            {lastUpdated ? (
+              <Text style={styles.sheetMeta}>
+                Last updated {formatDateTime(new Date(lastUpdated).toISOString())}
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close detection details"
+              onPress={() => setProvenanceOpen(false)}
+              style={styles.sheetClose}>
+              <Text style={styles.sheetCloseText}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -144,8 +196,6 @@ export function DashboardScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  kicker: { color: colors.primaryDark, fontWeight: '700', marginBottom: spacing.xs },
-  updated: { color: colors.muted, marginBottom: spacing.md },
   periodRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.lg },
   cardRow: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.md },
   card: {
@@ -163,4 +213,16 @@ const styles = StyleSheet.create({
   section: { marginTop: spacing.sm, marginBottom: spacing.md, fontSize: 18, fontWeight: '700', color: colors.text },
   empty: { color: colors.muted, marginBottom: spacing.sm },
   link: { color: colors.primary, fontWeight: '700', marginBottom: spacing.md },
+  modalRoot: { flex: 1, justifyContent: 'center', padding: spacing.lg },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(18, 33, 28, 0.35)' },
+  sheet: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    padding: spacing.lg,
+  },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: colors.text, marginBottom: spacing.sm },
+  sheetBody: { color: colors.muted, lineHeight: 20 },
+  sheetMeta: { marginTop: spacing.sm, color: colors.text, fontWeight: '600' },
+  sheetClose: { marginTop: spacing.lg, alignSelf: 'flex-end' },
+  sheetCloseText: { color: colors.primary, fontWeight: '700' },
 });
