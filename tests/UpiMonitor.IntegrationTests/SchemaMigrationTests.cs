@@ -38,6 +38,7 @@ public sealed class SchemaMigrationTests : IAsyncLifetime
         Assert.Contains("transaction_events", tables);
         Assert.Contains("devices", tables);
         Assert.Contains("notification_outbox", tables);
+        Assert.Contains("notification_preferences", tables);
         Assert.Contains("oauth_states", tables);
         Assert.Contains("sync_jobs", tables);
         Assert.Contains("consent_records", tables);

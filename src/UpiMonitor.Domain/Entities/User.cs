@@ -29,4 +29,6 @@ public sealed class User
     public ICollection<ConsentRecord> ConsentRecords { get; set; } = new List<ConsentRecord>();
 
     public ICollection<AuditEvent> AuditEvents { get; set; } = new List<AuditEvent>();
+
+    public NotificationPreference? NotificationPreference { get; set; }
 }

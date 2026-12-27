@@ -21,6 +21,12 @@ internal sealed class UserRepository : IUserRepository
             .SingleOrDefaultAsync(user => user.FirebaseUid == firebaseUid, cancellationToken);
     }
 
+    public Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return _dbContext.Users
+            .SingleOrDefaultAsync(user => user.Id == userId, cancellationToken);
+    }
+
     public async Task AddAsync(User user, CancellationToken cancellationToken)
     {
         _dbContext.Users.Add(user);

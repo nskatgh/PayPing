@@ -119,5 +119,10 @@ public sealed class CurrentUserServiceTests
         }
 
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(Users.SingleOrDefault(user => user.Id == userId));
+        }
     }
 }

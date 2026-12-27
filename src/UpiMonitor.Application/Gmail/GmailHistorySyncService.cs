@@ -10,6 +10,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
 {
     private readonly ISyncJobRepository _syncJobs;
     private readonly IGmailAccountRepository _gmailAccounts;
+    private readonly IUserRepository _users;
     private readonly IIngestedMessageRepository _messages;
     private readonly IMessageParseService _messageParseService;
     private readonly IGoogleOAuthClient _googleOAuthClient;
@@ -22,6 +23,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
     public GmailHistorySyncService(
         ISyncJobRepository syncJobs,
         IGmailAccountRepository gmailAccounts,
+        IUserRepository users,
         IIngestedMessageRepository messages,
         IMessageParseService messageParseService,
         IGoogleOAuthClient googleOAuthClient,
@@ -32,6 +34,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
     {
         _syncJobs = syncJobs;
         _gmailAccounts = gmailAccounts;
+        _users = users;
         _messages = messages;
         _messageParseService = messageParseService;
         _googleOAuthClient = googleOAuthClient;
@@ -97,7 +100,12 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
     {
         var claimedUpdatedAt = job.UpdatedAt;
         var account = await _gmailAccounts.FindByIdAsync(job.GmailAccountId, cancellationToken).ConfigureAwait(false);
+        var user = account is null
+            ? null
+            : await _users.FindByIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
         if (account is null
+            || user is null
+            || user.Status != UserStatus.Active
             || account.ConnectionStatus != GmailConnectionStatus.Connected
             || account.EncryptedRefreshToken is null
             || string.IsNullOrWhiteSpace(account.TokenKeyVersion))

@@ -18,6 +18,7 @@ public class Program
         builder.Services.AddHostedService<GmailHistorySyncWorker>();
         builder.Services.AddHostedService<GmailReconciliationWorker>();
         builder.Services.AddHostedService<NotificationDispatchWorker>();
+        builder.Services.AddHostedService<AccountDeletionWorker>();
 
         var app = builder.Build();
         app.UseUpiMonitorHostDefaults();

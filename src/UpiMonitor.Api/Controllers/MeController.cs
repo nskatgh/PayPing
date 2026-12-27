@@ -14,10 +14,14 @@ namespace UpiMonitor.Api.Controllers;
 public sealed class MeController : ControllerBase
 {
     private readonly ICurrentUserService _currentUserService;
+    private readonly IAccountDeletionService _accountDeletionService;
 
-    public MeController(ICurrentUserService currentUserService)
+    public MeController(
+        ICurrentUserService currentUserService,
+        IAccountDeletionService accountDeletionService)
     {
         _currentUserService = currentUserService;
+        _accountDeletionService = accountDeletionService;
     }
 
     [HttpGet]
@@ -44,6 +48,35 @@ public sealed class MeController : ControllerBase
         }
 
         return Ok(ToResponse(result.User));
+    }
+
+    [HttpDelete]
+    public async Task<IActionResult> Delete(CancellationToken cancellationToken)
+    {
+        var firebaseUid = User.FindFirstValue(FirebaseAuthenticationDefaults.FirebaseUidClaim)
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(firebaseUid))
+        {
+            return Unauthorized();
+        }
+
+        var email = User.FindFirstValue(ClaimTypes.Email);
+        var result = await _accountDeletionService
+            .RequestAsync(firebaseUid, email, cancellationToken)
+            .ConfigureAwait(false);
+
+        return result switch
+        {
+            AccountDeletionRequestResult.Accepted => Accepted(new AccountDeletionResponse("deletion_pending")),
+            AccountDeletionRequestResult.NotFound => Problem(
+                title: "Account not found",
+                detail: "The account was not found.",
+                statusCode: StatusCodes.Status404NotFound),
+            _ => Problem(
+                title: "Account unavailable",
+                detail: "This account is not available.",
+                statusCode: StatusCodes.Status403Forbidden)
+        };
     }
 
     private static CurrentUserResponse ToResponse(CurrentUser user)

@@ -194,6 +194,13 @@ public sealed class AuthenticatedApiFactory : WebApplicationFactory<Program>
             }
 
             services.AddSingleton<IFirebaseIdTokenVerifier>(Tokens.Verifier);
+            var sessionRevokers = services.Where(descriptor => descriptor.ServiceType == typeof(IFirebaseSessionRevoker)).ToList();
+            foreach (var descriptor in sessionRevokers)
+            {
+                services.Remove(descriptor);
+            }
+
+            services.AddSingleton<IFirebaseSessionRevoker>(new FakeFirebaseSessionRevoker());
         });
     }
 }

@@ -10,17 +10,23 @@ public sealed class NotificationDispatchService : INotificationDispatchService
 {
     private readonly INotificationOutboxRepository _outbox;
     private readonly IFcmSender _fcmSender;
+    private readonly IUserRepository _users;
+    private readonly INotificationPreferenceService _preferences;
     private readonly IClock _clock;
     private readonly NotificationOptions _options;
 
     public NotificationDispatchService(
         INotificationOutboxRepository outbox,
         IFcmSender fcmSender,
+        IUserRepository users,
+        INotificationPreferenceService preferences,
         IClock clock,
         IOptions<NotificationOptions> options)
     {
         _outbox = outbox;
         _fcmSender = fcmSender;
+        _users = users;
+        _preferences = preferences;
         _clock = clock;
         _options = options.Value;
     }
@@ -48,6 +54,20 @@ public sealed class NotificationDispatchService : INotificationDispatchService
 
     private async Task DispatchOneAsync(NotificationOutboxItem item, CancellationToken cancellationToken)
     {
+        var user = await _users.FindByIdAsync(item.UserId, cancellationToken).ConfigureAwait(false);
+        if (user is null || user.Status != UserStatus.Active)
+        {
+            await _outbox.MarkCancelledAsync(item.Id, "account_unavailable", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var preferences = await _preferences.GetAsync(item.UserId, cancellationToken).ConfigureAwait(false);
+        if (!preferences.Allows(item.NotificationType))
+        {
+            await _outbox.MarkCancelledAsync(item.Id, "preference_disabled", cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (item.DeviceId is null)
         {
             await _outbox.MarkSentAsync(item.Id, "no_active_devices", cancellationToken).ConfigureAwait(false);

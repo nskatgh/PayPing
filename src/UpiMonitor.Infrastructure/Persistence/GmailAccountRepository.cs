@@ -35,6 +35,7 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
         var normalized = gmailAddress.Trim().ToLowerInvariant();
         return _dbContext.GmailAccounts
             .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && account.User.Status == UserStatus.Active
                 && account.GmailAddress.ToLower() == normalized)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -45,6 +46,7 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
     {
         return await _dbContext.GmailAccounts
             .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && account.User.Status == UserStatus.Active
                 && (account.WatchExpirationAt == null || account.WatchExpirationAt <= renewIfExpiringBefore))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -56,6 +58,7 @@ internal sealed class GmailAccountRepository : IGmailAccountRepository
     {
         return await _dbContext.GmailAccounts
             .Where(account => account.ConnectionStatus == GmailConnectionStatus.Connected
+                && account.User.Status == UserStatus.Active
                 && (account.LastSuccessfulSyncAt == null || account.LastSuccessfulSyncAt <= staleIfSyncedBefore))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

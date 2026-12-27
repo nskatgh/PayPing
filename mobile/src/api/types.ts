@@ -99,6 +99,16 @@ export type DeviceRegistration = {
   lastSeenAt: string;
 };
 
+export type AccountDeletionResponse = {
+  status: string;
+};
+
+export type NotificationPreferences = {
+  notifyCredits: boolean;
+  notifyDebits: boolean;
+  notifyStatusUpdates: boolean;
+};
+
 export type ProblemDetails = {
   title?: string;
   detail?: string;

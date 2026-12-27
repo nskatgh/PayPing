@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.Configure<TokenEncryptionOptions>(configuration.GetSection(TokenEncryptionOptions.SectionName));
         services.Configure<PubSubOptions>(configuration.GetSection(PubSubOptions.SectionName));
         services.Configure<NotificationOptions>(configuration.GetSection(NotificationOptions.SectionName));
+        services.Configure<DeletionOptions>(configuration.GetSection(DeletionOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString(PostgresConnectionName);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -51,7 +52,10 @@ public static class DependencyInjection
         services.AddScoped<ITransactionRepository, TransactionRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<INotificationOutboxRepository, NotificationOutboxRepository>();
+        services.AddScoped<INotificationPreferenceRepository, NotificationPreferenceRepository>();
+        services.AddScoped<IAccountDeletionRepository, AccountDeletionRepository>();
         services.AddSingleton<IFcmSender, FirebaseFcmSender>();
+        services.AddSingleton<IFirebaseSessionRevoker, FirebaseSessionRevoker>();
         services.AddSingleton<IPubSubPushTokenVerifier, GooglePubSubPushTokenVerifier>();
         services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
         services.AddHttpClient<IGmailApiClient, GmailApiHttpClient>();

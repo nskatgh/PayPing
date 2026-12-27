@@ -2,11 +2,13 @@ import { getAuth, getIdToken } from '@react-native-firebase/auth';
 import { API_BASE_URL } from '../config';
 import { ApiError, readProblem } from './errors';
 import type {
+  AccountDeletionResponse,
   CurrentUser,
   DashboardSummary,
   DeviceRegistration,
   GmailConnectSession,
   GmailConnection,
+  NotificationPreferences,
   TransactionDetail,
   TransactionListQuery,
   TransactionListResponse,
@@ -77,6 +79,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
 export const api = {
   getMe: () => request<CurrentUser>('/api/v1/me'),
+  deleteAccount: () => request<AccountDeletionResponse>('/api/v1/me', { method: 'DELETE' }),
+  getNotificationPreferences: () =>
+    request<NotificationPreferences>('/api/v1/notification-preferences'),
+  updateNotificationPreferences: (preferences: NotificationPreferences) =>
+    request<NotificationPreferences>('/api/v1/notification-preferences', {
+      method: 'PUT',
+      body: preferences,
+    }),
   getGmailConnection: () => request<GmailConnection>('/api/v1/gmail/connection'),
   createGmailConnectSession: () =>
     request<GmailConnectSession>('/api/v1/gmail/connect-sessions', { method: 'POST' }),

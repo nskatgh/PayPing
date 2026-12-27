@@ -13,6 +13,8 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<ICurrentUserService, CurrentUserService>();
+        services.AddScoped<IAccountDeletionService, AccountDeletionService>();
+        services.AddScoped<INotificationPreferenceService, NotificationPreferenceService>();
         services.AddScoped<IGmailOAuthService, GmailOAuthService>();
         services.AddScoped<IGmailWatchService, GmailWatchService>();
         services.AddScoped<IGmailConnectionService, GmailConnectionService>();

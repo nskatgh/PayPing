@@ -10,17 +10,23 @@ public sealed class TransactionPersistenceService : ITransactionPersistenceServi
 {
     private readonly ITransactionRepository _transactions;
     private readonly IDeviceRepository _devices;
+    private readonly INotificationPreferenceService _preferences;
+    private readonly IUserRepository _users;
     private readonly IEnvelopeEncryptor _encryptor;
     private readonly IClock _clock;
 
     public TransactionPersistenceService(
         ITransactionRepository transactions,
         IDeviceRepository devices,
+        INotificationPreferenceService preferences,
+        IUserRepository users,
         IEnvelopeEncryptor encryptor,
         IClock clock)
     {
         _transactions = transactions;
         _devices = devices;
+        _preferences = preferences;
+        _users = users;
         _encryptor = encryptor;
         _clock = clock;
     }
@@ -110,15 +116,24 @@ public sealed class TransactionPersistenceService : ITransactionPersistenceServi
             CreatedAt = now
         };
 
+        var user = await _users.FindByIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
         var notificationType = NotificationCopy.TypeFor(parsedEvent.EventType, parsedEvent.Direction);
-        var devices = await _devices.ListActiveByUserIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
-        var outboxItems = CreateOutboxItems(
-            account.UserId,
-            transaction.Id,
-            transactionEvent.Id,
-            notificationType,
-            devices,
-            now);
+        IReadOnlyList<NotificationOutboxItem> outboxItems = [];
+        if (user is not null && user.Status == UserStatus.Active)
+        {
+            var preferences = await _preferences.GetAsync(account.UserId, cancellationToken).ConfigureAwait(false);
+            if (preferences.Allows(notificationType))
+            {
+                var devices = await _devices.ListActiveByUserIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
+                outboxItems = CreateOutboxItems(
+                    account.UserId,
+                    transaction.Id,
+                    transactionEvent.Id,
+                    notificationType,
+                    devices,
+                    now);
+            }
+        }
 
         await _transactions
             .SaveAsync(transaction, transactionEvent, isNew, outboxItems, cancellationToken)

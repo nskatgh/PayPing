@@ -109,6 +109,20 @@ internal sealed class NotificationOutboxRepository : INotificationOutboxReposito
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task MarkCancelledAsync(Guid id, string reason, CancellationToken cancellationToken)
+    {
+        var item = await FindTrackedAsync(id, cancellationToken).ConfigureAwait(false);
+        if (item is null)
+        {
+            return;
+        }
+
+        item.Status = OutboxStatus.Cancelled;
+        item.LastErrorCode = reason;
+        item.SentAt = _clock.UtcNow;
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public Task<Transaction?> FindTransactionAsync(Guid transactionId, CancellationToken cancellationToken)
     {
         return _dbContext.Transactions

@@ -14,6 +14,8 @@ public interface INotificationOutboxRepository
 
     Task MarkDeadLetterAsync(Guid id, string errorCode, CancellationToken cancellationToken);
 
+    Task MarkCancelledAsync(Guid id, string reason, CancellationToken cancellationToken);
+
     Task<Transaction?> FindTransactionAsync(Guid transactionId, CancellationToken cancellationToken);
 
     Task<TransactionEvent?> FindEventAsync(Guid transactionEventId, CancellationToken cancellationToken);

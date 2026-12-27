@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after Milestone 12. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, and Worker FCM dispatch. The React Native app in `mobile/` has sign-in, Gmail connect, dashboard, transaction list/detail, settings, and notification-tap handling.
+This file is the operator checklist after the live Android private test and the start of Milestone 13. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, Worker FCM dispatch, notification preferences, and account deletion. The React Native app in `mobile/` has sign-in, Gmail connect, dashboard, transaction list/detail, settings, notification preferences, account deletion, and notification-tap handling.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -59,17 +59,25 @@ Done:
 - Firebase Cloud Messaging enabled on `cimmple-upi-monitor`
 - Milestone 11 device registration, notification outbox, and Worker FCM dispatch
 - Milestone 12 React Native screens and API integration in `mobile/`
+- Android debug SHA-1 registered; live Android app signed in on device against `https://api.payping.cimmple.com`
+- Live Gmail connect, Worker ingest, and SBI alert parsing confirmed on the private test mailbox
+- Milestone 13 account deletion API, Worker wipe job, and Settings confirmation
+- Milestone 13 notification preference APIs and Settings toggles
+- Disconnect copy now states that already detected transactions stay until account deletion
 
 Not done:
 
-- Android debug SHA-1 on the Firebase Android app, then a fresh `google-services.json`
+- Deploy of the deletion and notification-preference code, plus the `AddNotificationPreferences` migration on the VPS database
+- Turn `Gmail:AllowForwardedBankMail` / `Gmail__AllowForwardedBankMail` off before any public launch
+- Parser coverage beyond the HDFC, ICICI, and SBI templates already collected
 - iOS build on a Mac, plus APNs credentials in Firebase
-- Account deletion and notification preference APIs
-- Privacy policy, terms, and Google OAuth verification
+- Remaining Milestone 13 work: observability, backups/restore, and security review
+- Google OAuth verification, Limited Use review, and DPDP/legal review
+- Store listings and public launch
 
 The Android app can be opened from `mobile/` after the Firebase config files are copied locally. Health endpoints still return JSON only.
 
-The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, bank emails can be parsed, and parsed events can be stored as transactions.
+The Google Auth Platform Audience page is in Testing. The OAuth Web client ID is recorded. Gmail API, `gmail.readonly`, redirect URIs, and test users are confirmed. Pub/Sub topic `gmail-watch` and push subscription `gmail-watch-push` are configured. `https://payping.cimmple.com` is the public product site. The native app API host is `https://api.payping.cimmple.com`. Firebase Authentication is enabled for project `cimmple-upi-monitor`. Worker is running on the VPS with the same OAuth client secret and master key as the API so watches can be renewed, history sync can run, bank emails can be parsed, and parsed events can be stored as transactions. Account deletion and notification preferences are implemented in this repository and still need deploy plus the `AddNotificationPreferences` migration. The private-test forwarded-mail flag is still on in Worker Production and must be turned off before launch.
 
 ---
 
@@ -510,8 +518,8 @@ Each milestone should restore, build, and pass tests before the next starts.
 | 9 | Transaction/event persistence and deduplication | Milestone 2 schema |
 | 10 | Transaction read APIs | Authenticated API from Milestone 3 |
 | 11 | Device registration, notification outbox, FCM | Firebase Messaging and APNs for iOS |
-| 12 | React Native screens and API integration in `mobile/` | Done in this increment. Firebase apps and `com.cimmple.payping` |
-| 13 | Deletion, disconnect hardening, observability, backups, security review | VPS Postgres backups, monitoring |
+| 12 | React Native screens and API integration in `mobile/` | Done. Live Android private test against `https://api.payping.cimmple.com` |
+| 13 | Deletion, disconnect hardening, observability, backups, security review | Deletion, disconnect copy, and notification preferences are in this increment. Remaining: deploy plus `AddNotificationPreferences` migration, observability, backups/restore, security review |
 
 UI starts in Milestone 12.
 
@@ -568,4 +576,4 @@ If you want to unblock later milestones while coding continues:
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 
-Milestone 12 is implemented locally. Next is add the Android debug SHA-1 in Firebase, replace `google-services.json`, and run the app on a device or emulator. Keep `google-services.json` and `GoogleService-Info.plist` out of git. iOS still needs a Mac build and APNs. Milestone 13 is deletion, disconnect hardening, observability, backups, and security review.
+Milestone 12 is live on Android against the VPS API. Milestone 13 has started: account deletion, disconnect explanation, and notification preferences are implemented in this repository. Next operator steps are commit/deploy that code, apply the `AddNotificationPreferences` migration on the VPS database, keep collecting redacted bank fixtures, and turn the forwarded-mail test flag off before launch. Keep `google-services.json` and `GoogleService-Info.plist` out of git. iOS still needs a Mac build and APNs. Remaining Milestone 13 work is observability, backups, and security review.

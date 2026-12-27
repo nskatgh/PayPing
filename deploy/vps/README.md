@@ -62,7 +62,7 @@ Required GitHub repository secrets:
 - `VPS_FTP_API_PASSWORD`
 - `VPS_FTP_WORKER_PASSWORD`
 
-The workflow leaves the existing server `web.config` files in place so IIS environment variables stay on the VPS. It also leaves `logs/` and `migrate-initial.sql` untouched. Apply EF Core migrations separately; this FTP deploy copies application files only.
+The workflow leaves the existing server `web.config` files in place so IIS environment variables stay on the VPS. It also leaves `logs/` and `migrate-initial.sql` untouched. Apply EF Core migrations separately; this FTP deploy copies application files only. The account-deletion and notification-preference release needs the `AddNotificationPreferences` migration applied on the VPS database before or with that deploy.
 
 Worker stays private. It runs as the Windows scheduled task `PayPing Background Worker`. GitHub Actions cannot run PowerShell on the VPS, so a local watcher task stops and starts that Worker around the FTP upload.
 

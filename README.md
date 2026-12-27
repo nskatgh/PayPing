@@ -1,6 +1,6 @@
 # UPI Transaction Monitor
 
-Email-derived UPI transaction monitoring for India. This repository currently contains the backend through Milestone 11 and the Milestone 12 React Native app: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, authenticated transaction list, detail, and dashboard summary APIs, device registration, a durable notification outbox, Worker FCM dispatch, and native screens for sign-in, Gmail connect, dashboard, transactions, and settings.
+Email-derived UPI transaction monitoring for India. This repository currently contains the backend through Milestone 12, the start of Milestone 13, and the React Native app: solution skeleton, configuration, health endpoints, structured logging, CI, EF Core entities, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail connect-session/callback, envelope encryption for refresh tokens, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub push, durable sync jobs, Gmail History API sync, checkpoints, recovery, reconciliation, email classification, bank-specific UPI parsers, transaction/event persistence with deduplication, authenticated transaction list, detail, and dashboard summary APIs, device registration, a durable notification outbox, Worker FCM dispatch, notification preferences, account deletion, and native screens for sign-in, Gmail connect, dashboard, transactions, and settings.
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
@@ -101,9 +101,12 @@ Authenticated API calls send a Firebase ID token:
 ```http
 GET /api/v1/me
 Authorization: Bearer <firebase-id-token>
+
+DELETE /api/v1/me
+Authorization: Bearer <firebase-id-token>
 ```
 
-The API validates the token with the Firebase Admin SDK, derives the Firebase UID from the token, and creates the local user on first use. A client-supplied user ID is ignored.
+The API validates the token with the Firebase Admin SDK, derives the Firebase UID from the token, and creates the local user on first use. A client-supplied user ID is ignored. `DELETE /api/v1/me` disables the account immediately, disconnects Gmail, cancels queued notifications, and lets the Worker wipe personal data.
 
 Gmail connection:
 
@@ -158,6 +161,18 @@ Authorization: Bearer <firebase-id-token>
 
 The register endpoint stores an FCM token for the authenticated user. Lock-screen notification text stays minimal and does not include UPI IDs or full account numbers. The Worker writes a notification outbox row in the same database transaction as each persisted event, then sends FCM asynchronously with retry. Invalid tokens are deactivated.
 
+Notification preferences:
+
+```http
+GET /api/v1/notification-preferences
+Authorization: Bearer <firebase-id-token>
+
+PUT /api/v1/notification-preferences
+Authorization: Bearer <firebase-id-token>
+```
+
+Users can turn credit, debit, and status-update notifications on or off. Disabled categories are not sent.
+
 The React Native app in `mobile/` signs in with Firebase Google authentication, sends the Firebase ID token to the API, opens Gmail connect in the system browser, and registers an FCM token after sign-in. See `mobile/README.md` for local run steps. Keep `google-services.json` and `GoogleService-Info.plist` out of git.
 
 The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. After ingest, the Worker fetches message bodies only for parsing, classifies candidate bank mail, and runs HDFC, ICICI, and SBI adapters. Full bodies are not stored. High- and medium-confidence parsed events are stored as transactions and append-only events. Duplicate Gmail messages and matching UTR references do not create duplicate payments.
@@ -178,6 +193,8 @@ Included:
 - Transaction and event persistence with UTR and source-message deduplication
 - Authenticated transaction list, detail, and dashboard summary APIs
 - Device registration, notification outbox, and Worker FCM dispatch
+- Notification preference APIs and Settings toggles
+- Account deletion request, queued-notification cancel, and Worker personal-data wipe
 - React Native screens for sign-in, Gmail connect, dashboard, transactions, settings, and notification tap
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
@@ -187,8 +204,8 @@ Included:
 
 Not included yet:
 
-- Account deletion and notification preference APIs
-- Remaining VPS production work after Milestone 12
+- Remaining Milestone 13 work: observability, backups/restore, and security review
+- iOS build, APNs, Google OAuth verification, and store release
 
 ## External setup
 

@@ -373,6 +373,33 @@ namespace UpiMonitor.Infrastructure.Persistence.Migrations
                     b.ToTable("notification_outbox", (string)null);
                 });
 
+            modelBuilder.Entity("UpiMonitor.Domain.Entities.NotificationPreference", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("NotifyCredits")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_credits");
+
+                    b.Property<bool>("NotifyDebits")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_debits");
+
+                    b.Property<bool>("NotifyStatusUpdates")
+                        .HasColumnType("boolean")
+                        .HasColumnName("notify_status_updates");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("notification_preferences", (string)null);
+                });
+
             modelBuilder.Entity("UpiMonitor.Domain.Entities.OAuthState", b =>
                 {
                     b.Property<Guid>("Id")
@@ -741,6 +768,17 @@ namespace UpiMonitor.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UpiMonitor.Domain.Entities.NotificationPreference", b =>
+                {
+                    b.HasOne("UpiMonitor.Domain.Entities.User", "User")
+                        .WithOne("NotificationPreference")
+                        .HasForeignKey("UpiMonitor.Domain.Entities.NotificationPreference", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("UpiMonitor.Domain.Entities.OAuthState", b =>
                 {
                     b.HasOne("UpiMonitor.Domain.Entities.User", "User")
@@ -821,6 +859,8 @@ namespace UpiMonitor.Infrastructure.Persistence.Migrations
                     b.Navigation("GmailAccounts");
 
                     b.Navigation("NotificationOutboxItems");
+
+                    b.Navigation("NotificationPreference");
 
                     b.Navigation("OAuthStates");
 
