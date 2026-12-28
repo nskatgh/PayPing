@@ -17,6 +17,16 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
         _clock = clock;
     }
 
+    public Task<bool> ExistsAsync(
+        Guid gmailAccountId,
+        string gmailMessageId,
+        CancellationToken cancellationToken)
+    {
+        return _dbContext.IngestedMessages.AnyAsync(
+            entity => entity.GmailAccountId == gmailAccountId && entity.GmailMessageId == gmailMessageId,
+            cancellationToken);
+    }
+
     public async Task UpsertReceivedAsync(
         Guid gmailAccountId,
         GmailMessageMetadata metadata,

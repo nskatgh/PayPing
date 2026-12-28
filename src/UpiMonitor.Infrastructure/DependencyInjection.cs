@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddSingleton<IFirebaseSessionRevoker, FirebaseSessionRevoker>();
         services.AddSingleton<IPubSubPushTokenVerifier, GooglePubSubPushTokenVerifier>();
         services.AddHttpClient<IGoogleOAuthClient, GoogleOAuthHttpClient>();
+        services.AddSingleton<GmailQuotaLimiter>();
         services.AddHttpClient<IGmailApiClient, GmailApiHttpClient>();
 
         return services;

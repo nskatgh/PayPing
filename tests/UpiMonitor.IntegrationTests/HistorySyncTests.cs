@@ -167,6 +167,51 @@ public sealed class HistorySyncTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Lookback_retry_skips_messages_already_ingested()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = new GmailApiFactory(_connectionString);
+        factory.Google.Email = $"{firebaseUid}@example.com";
+        factory.Google.Subject = firebaseUid;
+        factory.Gmail.LookbackMessageIds.Add("msg-kept");
+        using var client = CreateAuthenticatedClient(factory, "history-skip", firebaseUid);
+        await ConnectGmailAsync(client);
+        await ProcessDueJobsAsync(factory);
+
+        var metadataGetsAfterFirstSync = factory.Gmail.MetadataGetCount;
+        Assert.True(metadataGetsAfterFirstSync > 0);
+
+        await using (var dbContext = CreateContext())
+        {
+            var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+            var account = await dbContext.GmailAccounts.SingleAsync(entity => entity.UserId == user.Id);
+            account.LastSuccessfulSyncAt = null;
+            account.LastSyncStatus = "failed";
+            var job = await dbContext.SyncJobs.SingleAsync(entity => entity.GmailAccountId == account.Id);
+            job.Status = SyncJobStatus.Pending;
+            job.LeaseOwner = null;
+            job.LeaseExpiresAt = null;
+            job.UpdatedAt = DateTimeOffset.UtcNow;
+            await dbContext.SaveChangesAsync();
+        }
+
+        await ProcessDueJobsAsync(factory);
+
+        await using var verifyContext = CreateContext();
+        var verifyUser = await verifyContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        var verifyAccount = await verifyContext.GmailAccounts.SingleAsync(entity => entity.UserId == verifyUser.Id);
+        var messages = await verifyContext.IngestedMessages
+            .Where(entity => entity.GmailAccountId == verifyAccount.Id)
+            .ToListAsync();
+
+        Assert.Single(messages);
+        Assert.Equal("msg-kept", messages[0].GmailMessageId);
+        Assert.Equal("succeeded", verifyAccount.LastSyncStatus);
+        Assert.Equal(metadataGetsAfterFirstSync, factory.Gmail.MetadataGetCount);
+        Assert.True(factory.Gmail.MessageListCount >= 2);
+    }
+
+    [Fact]
     public async Task Reconciliation_enqueues_stale_connected_accounts()
     {
         var firebaseUid = $"uid-{Guid.NewGuid():N}";

@@ -6,6 +6,11 @@ namespace UpiMonitor.Application.Abstractions;
 
 public interface IIngestedMessageRepository
 {
+    Task<bool> ExistsAsync(
+        Guid gmailAccountId,
+        string gmailMessageId,
+        CancellationToken cancellationToken);
+
     Task UpsertReceivedAsync(
         Guid gmailAccountId,
         GmailMessageMetadata metadata,

@@ -14,9 +14,11 @@ public sealed class GmailOptions
 
     public int SyncPollIntervalSeconds { get; set; } = 15;
 
-    public int SyncLeaseSeconds { get; set; } = 300;
+    public int SyncLeaseSeconds { get; set; } = 900;
 
-    public int SyncRetryDelaySeconds { get; set; } = 30;
+    public int SyncRetryDelaySeconds { get; set; } = 60;
+
+    public int QuotaUnitsPerMinute { get; set; } = 4000;
 
     public int ReconciliationIntervalMinutes { get; set; } = 30;
 

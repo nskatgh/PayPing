@@ -47,7 +47,7 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
     public async Task<int> ProcessDueJobsAsync(CancellationToken cancellationToken)
     {
         var processed = 0;
-        var leaseSeconds = _gmailOptions.SyncLeaseSeconds <= 0 ? 300 : _gmailOptions.SyncLeaseSeconds;
+        var leaseSeconds = _gmailOptions.SyncLeaseSeconds <= 0 ? 900 : _gmailOptions.SyncLeaseSeconds;
 
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -135,12 +135,17 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
             await _gmailAccounts.SaveAccountAsync(account, "gmail.reconnect_required", cancellationToken).ConfigureAwait(false);
             await _syncJobs.CompleteAsync(job.Id, claimedUpdatedAt, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             account.LastSyncStatus = "failed";
             account.UpdatedAt = _clock.UtcNow;
             await _gmailAccounts.SaveAccountAsync(account, "gmail.history_sync_failed", cancellationToken).ConfigureAwait(false);
-            var retryDelaySeconds = _gmailOptions.SyncRetryDelaySeconds <= 0 ? 30 : _gmailOptions.SyncRetryDelaySeconds;
+            var retryDelaySeconds = _gmailOptions.SyncRetryDelaySeconds <= 0 ? 60 : _gmailOptions.SyncRetryDelaySeconds;
+            if (exception is GmailQuotaExceededException)
+            {
+                retryDelaySeconds = Math.Max(retryDelaySeconds, 60);
+            }
+
             var jitterSeconds = Random.Shared.Next(0, 11);
             await _syncJobs
                 .ReleaseForRetryAsync(job.Id, _clock.UtcNow.AddSeconds(retryDelaySeconds + jitterSeconds), cancellationToken)
@@ -231,6 +236,11 @@ public sealed class GmailHistorySyncService : IGmailHistorySyncService
         string messageId,
         CancellationToken cancellationToken)
     {
+        if (await _messages.ExistsAsync(accountId, messageId, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var metadata = await _gmailApiClient
             .GetMessageMetadataAsync(accessToken, messageId, cancellationToken)
             .ConfigureAwait(false);

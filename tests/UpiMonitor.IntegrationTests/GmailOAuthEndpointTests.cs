@@ -461,6 +461,8 @@ public sealed class FakeGmailApiClient : IGmailApiClient
 
     public int MessageListCount { get; private set; }
 
+    public int MetadataGetCount { get; private set; }
+
     public Task<GmailProfile> GetProfileAsync(string accessToken, CancellationToken cancellationToken)
     {
         return Task.FromResult(new GmailProfile("gmail-user@example.com", ProfileHistoryId));
@@ -507,6 +509,7 @@ public sealed class FakeGmailApiClient : IGmailApiClient
         string messageId,
         CancellationToken cancellationToken)
     {
+        MetadataGetCount++;
         if (Messages.TryGetValue(messageId, out var metadata))
         {
             return Task.FromResult<GmailMessageMetadata?>(metadata);
