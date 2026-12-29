@@ -39,7 +39,7 @@ class MainApplication : Application(), ReactApplication {
       "Transaction alerts",
       NotificationManager.IMPORTANCE_DEFAULT
     )
-    channel.description = "Email-detected UPI transaction alerts"
+    channel.description = "Email-detected bank transaction alerts"
     getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
   }
 }

@@ -33,14 +33,14 @@ public static class NotificationCopy
 
         return notificationType switch
         {
-            "upi_credit_detected" when formattedAmount is not null => $"UPI credit detected — {formattedAmount}",
-            "upi_credit_detected" => "UPI credit detected",
-            "upi_debit_detected" when formattedAmount is not null => $"UPI debit detected — {formattedAmount}",
-            "upi_debit_detected" => "UPI debit detected",
-            "upi_failed" => "UPI transaction marked failed",
-            "upi_refund_or_reversal" => "UPI refund or reversal detected",
-            "upi_pending" => "UPI transaction marked pending",
-            _ => "UPI transaction detected from bank email"
+            "upi_credit_detected" when formattedAmount is not null => $"Credit detected — {formattedAmount}",
+            "upi_credit_detected" => "Credit detected",
+            "upi_debit_detected" when formattedAmount is not null => $"Debit detected — {formattedAmount}",
+            "upi_debit_detected" => "Debit detected",
+            "upi_failed" => "Transaction marked failed",
+            "upi_refund_or_reversal" => "Refund or reversal detected",
+            "upi_pending" => "Transaction marked pending",
+            _ => "Bank transaction detected from email"
         };
     }
 }

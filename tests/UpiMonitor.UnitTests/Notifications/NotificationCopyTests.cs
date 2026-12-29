@@ -12,7 +12,7 @@ public sealed class NotificationCopyTests
         var body = NotificationCopy.BodyFor(type, 1250m);
 
         Assert.Equal("upi_credit_detected", type);
-        Assert.Equal("UPI credit detected — ₹1,250", body);
+        Assert.Equal("Credit detected — ₹1,250", body);
         Assert.DoesNotContain("@", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Payment received", body, StringComparison.OrdinalIgnoreCase);
     }
@@ -20,7 +20,7 @@ public sealed class NotificationCopyTests
     [Fact]
     public void Refund_and_failed_copy_match_spec_wording()
     {
-        Assert.Equal("UPI refund or reversal detected", NotificationCopy.BodyFor("upi_refund_or_reversal", 86m));
-        Assert.Equal("UPI transaction marked failed", NotificationCopy.BodyFor("upi_failed", 86m));
+        Assert.Equal("Refund or reversal detected", NotificationCopy.BodyFor("upi_refund_or_reversal", 86m));
+        Assert.Equal("Transaction marked failed", NotificationCopy.BodyFor("upi_failed", 86m));
     }
 }

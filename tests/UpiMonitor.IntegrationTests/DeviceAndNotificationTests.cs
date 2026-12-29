@@ -109,7 +109,7 @@ public sealed class DeviceAndNotificationTests : IAsyncLifetime
         Assert.Equal(transaction.Id, outbox.TransactionId);
         var sent = Assert.Single(factory.Fcm.Sent, notification => notification.Token == $"fcm-{firebaseUid}");
         Assert.Equal("PayPing", sent.Title);
-        Assert.Contains("UPI credit detected", sent.Body, StringComparison.Ordinal);
+        Assert.Contains("Credit detected", sent.Body, StringComparison.Ordinal);
         Assert.DoesNotContain("sender@upi", sent.Body, StringComparison.Ordinal);
         Assert.Equal(transaction.Id.ToString("D"), sent.Data["transactionId"]);
         Assert.False(sent.Data.ContainsKey("upiId"));
