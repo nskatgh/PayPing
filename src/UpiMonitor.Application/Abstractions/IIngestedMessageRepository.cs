@@ -29,6 +29,11 @@ public interface IIngestedMessageRepository
         IReadOnlyDictionary<string, string> currentParserVersions,
         CancellationToken cancellationToken);
 
+    Task<int> RequeueIgnoredFromSupportedSendersAsync(
+        Guid gmailAccountId,
+        IReadOnlyCollection<string> supportedSenderDomains,
+        CancellationToken cancellationToken);
+
     Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,

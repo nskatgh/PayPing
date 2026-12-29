@@ -43,7 +43,7 @@ export function SignInScreen() {
           </Text>
         </View>
         <Text style={styles.note}>
-          Supported banks for now: {SUPPORTED_BANK_NAMES}. Detected figures are imported from
+          Supported banks: {SUPPORTED_BANK_NAMES}. Detected figures are imported from
           email. They are not bank-verified balances.
         </Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}

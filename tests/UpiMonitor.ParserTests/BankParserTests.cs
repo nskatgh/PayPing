@@ -164,6 +164,49 @@ public sealed class BankParserTests
     }
 
     [Fact]
+    public void Registry_covers_indian_banks_with_unique_sender_domains()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var domains = registry.Parsers.SelectMany(parser => parser.SenderDomains).ToList();
+
+        Assert.True(registry.Parsers.Count >= 100);
+        Assert.Equal(domains.Count, domains.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(registry.Parsers.Count, registry.Parsers.Select(parser => parser.ParserName).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(registry.Parsers.Count, registry.Parsers.Select(parser => parser.BankName).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Theory]
+    [InlineData("Axis Bank <alerts@axis.bank.in>", "axis-upi-email", "Axis Bank")]
+    [InlineData("Axis Bank <alerts@axisbank.com>", "axis-upi-email", "Axis Bank")]
+    [InlineData("PNB <alerts@pnb.co.in>", "pnb-upi-email", "Punjab National Bank")]
+    [InlineData("Kotak <alerts@kotak.bank.in>", "kotak-upi-email", "Kotak Mahindra Bank")]
+    [InlineData("Yes Bank <alerts@yes.bank.in>", "yes-upi-email", "Yes Bank")]
+    [InlineData("Kerala Gramin <alerts@kgb.bank.in>", "kgb-upi-email", "Kerala Grameena Bank")]
+    [InlineData("Airtel Payments Bank <alerts@airtelbank.com>", "airtel-upi-email", "Airtel Payments Bank")]
+    public void Additional_bank_sender_is_parsed_from_account_fields(string from, string parserName, string bankName)
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var classifier = new MessageClassifier(registry);
+        var message = Message(
+            from,
+            "Transaction Alert",
+            "Your A/C XXXXX1234 Credited INR 1,250.00 on 15/12/26 - Deposit by transfer from TEST PAYER. Avl Bal INR 2,000.00");
+
+        var parser = registry.Select(message);
+        var result = parser!.Parse(message);
+
+        Assert.Equal(parserName, parser.ParserName);
+        Assert.Equal(bankName, parser.BankName);
+        Assert.Equal(MessageClassification.Transaction, classifier.Classify(message));
+        Assert.Single(result.Events);
+        Assert.Equal(TransactionEventType.Credit, result.Events[0].EventType);
+        Assert.Equal(1250.00m, result.Events[0].Amount);
+        Assert.Equal("XXXXX1234", result.Events[0].MaskedAccountIdentifier);
+        Assert.Equal(bankName, result.Events[0].BankName);
+        Assert.False(result.RequiresReview);
+    }
+
+    [Fact]
     public void Forwarded_bank_mail_is_rewritten_from_original_sender()
     {
         var registry = ParserComposition.CreateDefaultRegistry();

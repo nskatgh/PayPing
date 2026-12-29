@@ -6,11 +6,6 @@ public static class ParserComposition
 {
     public static IParserRegistry CreateDefaultRegistry()
     {
-        return new ParserRegistry(
-        [
-            new HdfcUpiEmailParser(),
-            new IciciUpiEmailParser(),
-            new SbiUpiEmailParser()
-        ]);
+        return new ParserRegistry(IndianBankCatalog.CreateParsers());
     }
 }

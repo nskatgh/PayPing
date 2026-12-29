@@ -99,7 +99,7 @@ export function ConnectGmailScreen({ navigation }: Props) {
         PayPing does not send mail, and Gmail refresh tokens stay on the server.
       </Text>
       <View style={styles.checklist}>
-        <Text style={styles.item}>Reads bank alert emails from {SUPPORTED_BANK_NAMES}.</Text>
+        <Text style={styles.item}>Reads alert emails from {SUPPORTED_BANK_NAMES}.</Text>
         <Text style={styles.item}>Does not send, delete, or change mail.</Text>
         <Text style={styles.item}>Does not store Gmail refresh tokens on this device.</Text>
       </View>

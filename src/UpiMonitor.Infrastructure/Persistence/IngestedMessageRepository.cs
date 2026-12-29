@@ -134,6 +134,45 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
         return requeued;
     }
 
+    public async Task<int> RequeueIgnoredFromSupportedSendersAsync(
+        Guid gmailAccountId,
+        IReadOnlyCollection<string> supportedSenderDomains,
+        CancellationToken cancellationToken)
+    {
+        if (supportedSenderDomains.Count == 0)
+        {
+            return 0;
+        }
+
+        var ignored = await _dbContext.IngestedMessages
+            .Where(entity => entity.GmailAccountId == gmailAccountId
+                && entity.ProcessingStatus == MessageProcessingStatus.Ignored
+                && entity.ParserName == null
+                && entity.SenderDomain != null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var requeued = 0;
+        foreach (var message in ignored)
+        {
+            if (!DomainMatches(message.SenderDomain, supportedSenderDomains))
+            {
+                continue;
+            }
+
+            message.ProcessingStatus = MessageProcessingStatus.Received;
+            message.ProcessedAt = null;
+            requeued++;
+        }
+
+        if (requeued > 0)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return requeued;
+    }
+
     public async Task SaveParseResultAsync(
         Guid messageId,
         MessageClassification classification,
@@ -158,5 +197,24 @@ internal sealed class IngestedMessageRepository : IIngestedMessageRepository
         message.FailureCode = failureCode;
         message.ProcessedAt = _clock.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool DomainMatches(string? domain, IReadOnlyCollection<string> allowedDomains)
+    {
+        if (string.IsNullOrWhiteSpace(domain))
+        {
+            return false;
+        }
+
+        foreach (var allowed in allowedDomains)
+        {
+            if (domain.Equals(allowed, StringComparison.OrdinalIgnoreCase)
+                || domain.EndsWith("." + allowed, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

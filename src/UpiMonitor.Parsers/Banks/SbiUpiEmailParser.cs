@@ -2,34 +2,19 @@ namespace UpiMonitor.Parsers.Banks;
 
 public sealed class SbiUpiEmailParser : ITransactionEmailParser
 {
-    public string ParserName => "sbi-upi-email";
+    private readonly BankEmailParser _inner = IndianBankCatalog.CreateParser("sbi-upi-email");
 
-    public string Version => "2.0.0";
+    public string ParserName => _inner.ParserName;
 
-    public string BankName => "State Bank of India";
+    public string Version => _inner.Version;
 
-    public IReadOnlyList<string> SenderDomains { get; } =
-    [
-        "sbi.co.in",
-        "alerts.sbi.co.in",
-        "sbi.bank.in",
-        "alerts.sbi.bank.in"
-    ];
+    public string BankName => _inner.BankName;
 
-    public bool CanParse(EmailMessage message)
-    {
-        return EmailAddress.DomainMatches(message.From, SenderDomains);
-    }
+    public IReadOnlyList<string> SenderDomains => _inner.SenderDomains;
 
-    public bool MatchesBankMarkers(EmailMessage message)
-    {
-        var text = EmailTextNormalizer.Normalize(message.Subject, message.BodyText);
-        return BankAlertFieldParser.MatchesAnyMarker(text, ["sbi", "a/c ", "state bank"]);
-    }
+    public bool CanParse(EmailMessage message) => _inner.CanParse(message);
 
-    public ParseResult Parse(EmailMessage message)
-    {
-        var text = EmailTextNormalizer.Normalize(message.Subject, message.BodyText);
-        return BankAlertFieldParser.Parse(text, ParserName, Version, BankName);
-    }
+    public bool MatchesBankMarkers(EmailMessage message) => _inner.MatchesBankMarkers(message);
+
+    public ParseResult Parse(EmailMessage message) => _inner.Parse(message);
 }

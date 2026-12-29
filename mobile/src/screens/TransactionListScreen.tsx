@@ -4,6 +4,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -187,18 +188,29 @@ export function TransactionListScreen() {
         <Pressable style={styles.backdrop} onPress={() => setFiltersOpen(false)} />
         <View style={styles.sheet}>
           <Text style={styles.sheetTitle}>Filters</Text>
-          <Text style={styles.groupLabel}>Period</Text>
-          <SegmentedControl
-            options={LIST_PERIODS.map(option => ({ label: option.label, value: option.days }))}
-            value={days}
-            onChange={setDays}
-          />
-          <Text style={styles.groupLabel}>Bank</Text>
-          <SegmentedControl options={BANK_OPTIONS} value={bank} onChange={setBank} />
-          <Text style={styles.groupLabel}>Type</Text>
-          <SegmentedControl options={DIRECTIONS} value={direction} onChange={setDirection} />
-          <Text style={styles.groupLabel}>Status</Text>
-          <SegmentedControl options={STATUSES} value={status} onChange={setStatus} />
+          <ScrollView>
+            <Text style={styles.groupLabel}>Period</Text>
+            <SegmentedControl
+              options={LIST_PERIODS.map(option => ({ label: option.label, value: option.days }))}
+              value={days}
+              onChange={setDays}
+            />
+            <Text style={styles.groupLabel}>Bank</Text>
+            <View style={styles.chipWrap}>
+              {BANK_OPTIONS.map(option => (
+                <Chip
+                  key={option.label}
+                  label={option.label}
+                  selected={bank === option.value}
+                  onPress={() => setBank(option.value)}
+                />
+              ))}
+            </View>
+            <Text style={styles.groupLabel}>Type</Text>
+            <SegmentedControl options={DIRECTIONS} value={direction} onChange={setDirection} />
+            <Text style={styles.groupLabel}>Status</Text>
+            <SegmentedControl options={STATUSES} value={status} onChange={setStatus} />
+          </ScrollView>
           <View style={styles.sheetActions}>
             {extraFiltersActive ? (
               <TextButton
@@ -333,8 +345,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopLeftRadius: radii.lg,
     borderTopRightRadius: radii.lg,
+    maxHeight: '85%',
     padding: spacing.lg,
     paddingBottom: spacing.xl,
+  },
+  chipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   sheetTitle: { fontSize: 20, fontWeight: '800', color: colors.text, marginBottom: spacing.md },
   groupLabel: {

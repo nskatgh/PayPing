@@ -48,6 +48,14 @@ public sealed class MessageParseService : IMessageParseService
             .RequeueOutdatedParserResultsAsync(account.Id, parserVersions, cancellationToken)
             .ConfigureAwait(false);
 
+        var supportedDomains = _registry.Parsers
+            .SelectMany(parser => parser.SenderDomains)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        await _messages
+            .RequeueIgnoredFromSupportedSendersAsync(account.Id, supportedDomains, cancellationToken)
+            .ConfigureAwait(false);
+
         var pending = await _messages.FindPendingParseAsync(account.Id, cancellationToken).ConfigureAwait(false);
         foreach (var message in pending)
         {
