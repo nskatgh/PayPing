@@ -66,7 +66,7 @@ public sealed class HistorySyncTests : IAsyncLifetime
         Assert.Equal(MessageClassification.Transaction, message.Classification);
         Assert.Equal(MessageProcessingStatus.Parsed, message.ProcessingStatus);
         Assert.Equal("hdfc-upi-email", message.ParserName);
-        Assert.Equal("1.0.0", message.ParserVersion);
+        Assert.Equal("2.0.0", message.ParserVersion);
         var transaction = await dbContext.Transactions.SingleAsync(entity => entity.UserId == user.Id);
         var transactionEvent = await dbContext.TransactionEvents.SingleAsync(entity => entity.SourceMessageId == message.Id);
         Assert.Equal(86.00m, transaction.Amount);

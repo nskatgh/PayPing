@@ -66,7 +66,27 @@ public sealed class BankParserTests
         Assert.Equal(ParseConfidence.Medium, result.Confidence);
         Assert.Contains("UTR was not present.", result.Warnings);
         Assert.False(result.RequiresReview);
-        Assert.Equal("1.2.0", result.ParserVersion);
+        Assert.Equal("2.0.0", result.ParserVersion);
+    }
+
+    [Fact]
+    public void Sbi_parses_deposit_credit_and_ignores_available_balance()
+    {
+        var parser = new SbiUpiEmailParser();
+        var result = parser.Parse(Message(
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            Read("sbi-deposit-credit.txt")));
+
+        Assert.Equal(MessageClassification.Transaction, result.Classification);
+        Assert.Single(result.Events);
+        Assert.Equal(TransactionEventType.Credit, result.Events[0].EventType);
+        Assert.Equal(3015.00m, result.Events[0].Amount);
+        Assert.Equal("XXXXX1234", result.Events[0].MaskedAccountIdentifier);
+        Assert.Equal("TEST FINANCE LTD", result.Events[0].CounterpartyName);
+        Assert.Equal(ParseConfidence.Medium, result.Confidence);
+        Assert.False(result.RequiresReview);
+        Assert.Equal("2.0.0", result.ParserVersion);
     }
 
     [Fact]

@@ -45,7 +45,7 @@ public sealed class MessageParseService : IMessageParseService
             parser => parser.Version,
             StringComparer.Ordinal);
         await _messages
-            .RequeueIgnoredWithOutdatedParserAsync(account.Id, parserVersions, cancellationToken)
+            .RequeueOutdatedParserResultsAsync(account.Id, parserVersions, cancellationToken)
             .ConfigureAwait(false);
 
         var pending = await _messages.FindPendingParseAsync(account.Id, cancellationToken).ConfigureAwait(false);

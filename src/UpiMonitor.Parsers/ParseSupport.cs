@@ -77,10 +77,24 @@ internal static class ParseSupport
             "dd-MM-yyyy",
             "dd/MM/yy",
             "dd/MM/yyyy",
+            "dd-MM-yy HH:mm",
+            "dd-MM-yyyy HH:mm",
+            "dd/MM/yy HH:mm",
+            "dd/MM/yyyy HH:mm",
+            "dd-MM-yy HH:mm:ss",
+            "dd-MM-yyyy HH:mm:ss",
+            "dd/MM/yy HH:mm:ss",
+            "dd/MM/yyyy HH:mm:ss",
             "dd-MMM-yy",
             "dd-MMM-yyyy",
+            "dd MMM yy",
+            "dd MMM yyyy",
+            "dd-MMM-yy HH:mm",
+            "dd-MMM-yyyy HH:mm",
             "ddMMMyy",
-            "ddMMMyyyy"
+            "ddMMMyyyy",
+            "yyyy-MM-dd",
+            "yyyy-MM-dd HH:mm:ss"
         ];
 
         if (DateTime.TryParseExact(

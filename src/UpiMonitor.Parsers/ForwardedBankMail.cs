@@ -58,7 +58,8 @@ public static partial class ForwardedBankMail
             var syntheticFrom = "forwarded@" + parser.SenderDomains[0];
             var probe = message with { From = syntheticFrom };
             var result = parser.Parse(probe);
-            if (result.Classification != MessageClassification.Transaction
+            if (!parser.MatchesBankMarkers(probe)
+                || result.Classification != MessageClassification.Transaction
                 || result.Events.Count == 0
                 || result.RequiresReview
                 || result.Unsupported)

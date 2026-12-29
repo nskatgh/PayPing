@@ -14,7 +14,11 @@ public sealed class MessageClassifier : IMessageClassifier
         "credited",
         "refund",
         "reversal",
-        "reversed"
+        "reversed",
+        "failed",
+        "deposited",
+        "withdrawn",
+        "spent"
     ];
 
     private readonly IParserRegistry _registry;

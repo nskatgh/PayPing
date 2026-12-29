@@ -24,7 +24,7 @@ public interface IIngestedMessageRepository
         Guid gmailAccountId,
         CancellationToken cancellationToken);
 
-    Task<int> RequeueIgnoredWithOutdatedParserAsync(
+    Task<int> RequeueOutdatedParserResultsAsync(
         Guid gmailAccountId,
         IReadOnlyDictionary<string, string> currentParserVersions,
         CancellationToken cancellationToken);

@@ -12,5 +12,7 @@ public interface ITransactionEmailParser
 
     bool CanParse(EmailMessage message);
 
+    bool MatchesBankMarkers(EmailMessage message);
+
     ParseResult Parse(EmailMessage message);
 }
