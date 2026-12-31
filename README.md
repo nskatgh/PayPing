@@ -4,7 +4,7 @@ Email-derived UPI transaction monitoring for India. This repository currently co
 
 The product detects transaction information from bank emails in a connected Gmail inbox. It is not a bank, payment gateway, UPI PSP, or bank-verified ledger.
 
-The API, Worker, and PostgreSQL are hosted on the product VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. The public product site is `https://payping.cimmple.com`. The native app and public API use `https://api.payping.cimmple.com`. The React Native app lives in this repository under `mobile/`. The website stays outside this repository.
+The API, Worker, and PostgreSQL are hosted on the product VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. The public product site is `https://payping.cimmple.com`. The native app and public API use `https://api.payping.cimmple.com`. The React Native app lives in this repository under `mobile/`. The signed-in PWA lives under `web/` and is served at `https://app.payping.cimmple.com`. The marketing website stays outside this repository.
 
 ## Prerequisites
 
@@ -175,6 +175,8 @@ Users can turn credit, debit, and status-update notifications on or off. Disable
 
 The React Native app in `mobile/` signs in with Firebase Google authentication, sends the Firebase ID token to the API, opens Gmail connect in the system browser, and registers an FCM token after sign-in. See `mobile/README.md` for local run steps. Keep `google-services.json` and `GoogleService-Info.plist` out of git.
 
+The PWA in `web/` uses the same API and Firebase project. It signs in with the Firebase JS SDK, connects Gmail through the backend OAuth flow, and can register a web FCM token after the user grants notification permission. See `web/README.md` for local run steps.
+
 The Worker claims due sync jobs, reads Gmail history from the last committed checkpoint, stores message metadata in `ingested_messages`, and advances `last_history_id` only after those rows are persisted. If Gmail returns 404 for an expired history ID, the Worker runs a bounded lookback recovery and then stores the mailbox profile history ID. Periodic reconciliation requeues connected accounts whose last successful sync is stale. After ingest, the Worker fetches message bodies only for parsing, classifies candidate bank mail, and runs HDFC, ICICI, and SBI adapters. Full bodies are not stored. High- and medium-confidence parsed events are stored as transactions and append-only events. Duplicate Gmail messages and matching UTR references do not create duplicate payments.
 
 ## Current scope
@@ -196,6 +198,7 @@ Included:
 - Notification preference APIs and Settings toggles
 - Account deletion request, queued-notification cancel, and Worker personal-data wipe
 - React Native screens for sign-in, Gmail connect, dashboard, transactions, settings, and notification tap
+- PWA screens for the same signed-in flows, plus CORS for `https://app.payping.cimmple.com` and web device registration
 - Configuration for Firebase project `cimmple-upi-monitor` and the Google OAuth Web client ID
 - Structured JSON logging with sensitive-data redaction
 - Correlation IDs and ProblemDetails
@@ -216,7 +219,7 @@ The current Google Cloud project name/ID is `cimmple-upi-monitor`. Confirm the e
 ### VPS
 
 1. Keep the React Native builds, ASP.NET Core API, Worker, and PostgreSQL on the VPS.
-2. Create DNS for `api.payping.cimmple.com`, terminate TLS, and reverse-proxy to the API. Expose `https://api.payping.cimmple.com/api/v1`, `https://api.payping.cimmple.com/oauth/google/callback`, and `https://api.payping.cimmple.com/webhooks/google/pubsub`. Keep `https://payping.cimmple.com` as the website.
+2. Create DNS for `api.payping.cimmple.com`, terminate TLS, and reverse-proxy to the API. Expose `https://api.payping.cimmple.com/api/v1`, `https://api.payping.cimmple.com/oauth/google/callback`, and `https://api.payping.cimmple.com/webhooks/google/pubsub`. Keep `https://payping.cimmple.com` as the website. Serve the PWA from `https://app.payping.cimmple.com`.
 3. Store the PostgreSQL connection string, OAuth client secret, envelope-encryption master key, and any Google credential files on the VPS outside git, with restricted permissions.
 4. Enable PostgreSQL backups before production. Prefer a private database listen address; do not expose Postgres to the public internet.
 5. Use systemd, Docker Compose, or an equivalent process manager so API and Worker restart on failure. Both hosts already expose HTTP health endpoints.

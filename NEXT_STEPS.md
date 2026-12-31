@@ -1,6 +1,6 @@
 # UPI Transaction Monitor — Remaining work, accounts, and settings
 
-This file is the operator checklist after the live Android private test and the start of Milestone 13. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, Worker FCM dispatch, notification preferences, and account deletion. The React Native app in `mobile/` has sign-in, Gmail connect, dashboard, transaction list/detail, settings, notification preferences, account deletion, and notification-tap handling.
+This file is the operator checklist after the live Android private test and the start of Milestone 13. `specs.md` remains the product and engineering source of truth. The backend now has the solution skeleton, health endpoints, structured logging, CI, domain schema, PostgreSQL migrations, Firebase ID token validation, user provisioning, Gmail OAuth connect-session/callback, envelope encryption, Gmail watch create/renew, disconnect/revoke, authenticated Pub/Sub webhook, durable sync jobs, Worker history sync with checkpoints, recovery, and reconciliation, bank-specific UPI parsers, transaction/event persistence, authenticated transaction read APIs, device registration, a notification outbox, Worker FCM dispatch, notification preferences, and account deletion. The React Native app in `mobile/` has sign-in, Gmail connect, dashboard, transaction list/detail, settings, notification preferences, account deletion, and notification-tap handling. The PWA in `web/` implements the same signed-in flows for `https://app.payping.cimmple.com`.
 
 Hosting decision: API, Worker, React Native artifacts, and PostgreSQL stay on your VPS. Google Cloud project `cimmple-upi-monitor` is used for Gmail OAuth, Gmail API, Pub/Sub watch delivery, Firebase Authentication, and FCM. Cloud Run, Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and Artifact Registry are not the hosting platform.
 
@@ -31,6 +31,7 @@ Done:
 - Terms of service: `https://payping.cimmple.com/terms-of-service/`
 - Support email: `contact@cimmple.com`
 - Public API host agreed: `https://api.payping.cimmple.com`
+- PWA host agreed: `https://app.payping.cimmple.com`
 - Native app location agreed: this repository, `mobile/`
 - Firebase project ID: `cimmple-upi-monitor`
 - Firebase Authentication enabled
@@ -126,7 +127,8 @@ These do not block local Milestone 2 coding, but they do block real Google and V
 | --- | --- | --- |
 | Firebase sign-in providers | Firebase Authentication; exact providers not named | Choose Google, email/password, phone, or a combination |
 | VPS region / data residency | Keep Postgres and app data in India if required | Confirm the VPS location with legal review |
-| Public API hostname | `api.payping.cimmple.com` | Native app, OAuth callback, and Pub/Sub push. DNS record still needs to be created |
+| Public API hostname | `api.payping.cimmple.com` | Native app, PWA, OAuth callback, and Pub/Sub push. DNS record still needs to be created |
+| PWA hostname | `app.payping.cimmple.com` | Signed-in browser client. Keep the marketing site on `payping.cimmple.com` |
 | Product domain | `payping.cimmple.com` | Use `cimmple.com` as the authorized domain |
 | Support email | `contact@cimmple.com` | Already published on the product site |
 | Launch banks | 3–5 banks with verified templates | Need consented or redacted sample emails |
@@ -332,6 +334,7 @@ Firebase is for app-user identity and push. It is not the transaction database.
 4. Add authorized domains:
    - `localhost` for development
    - `payping.cimmple.com`
+   - `app.payping.cimmple.com`
 5. Do not use Gmail OAuth tokens as app login credentials.
 
 The mobile app will send a Firebase ID token to the API. The API validates that token server-side and derives the user ID from the token, never from a client-supplied user ID. `GET /api/v1/me` is the first authenticated endpoint.
@@ -569,10 +572,11 @@ If you want to unblock later milestones while coding continues:
 3. Add Firebase if needed, then enable Authentication plus Cloud Messaging.
 4. On Google Auth Platform: confirm Branding uses the PayPing home, privacy, and terms URLs; add `gmail.readonly` under Data Access; create the Web client under Clients.
 5. Add the Gmail accounts that will test the app as test users.
-6. Create DNS and TLS for `api.payping.cimmple.com` on the VPS. Use that host for the native app, OAuth callback, and Pub/Sub push. Keep `https://payping.cimmple.com` as the website.
-7. Before Google verification, update the privacy policy hosting description if the backend stays on the VPS rather than Azure.
-8. Create the GitHub repository and push the current code.
-9. Begin collecting consented or redacted sample bank emails for parser fixtures.
+6. Create DNS and TLS for `api.payping.cimmple.com` on the VPS. Use that host for the native app, PWA API calls, OAuth callback, and Pub/Sub push. Keep `https://payping.cimmple.com` as the website. Serve the PWA from `https://app.payping.cimmple.com`.
+7. Register a Firebase Web app, add `app.payping.cimmple.com` to authorized domains, and put the Web Push VAPID key in the PWA environment. Do not commit `web/.env`.
+8. Before Google verification, update the privacy policy hosting description if the backend stays on the VPS rather than Azure.
+9. Create the GitHub repository and push the current code.
+10. Begin collecting consented or redacted sample bank emails for parser fixtures.
 
 Do not connect real user mailboxes until OAuth state handling, token encryption, disconnect, and deletion exist, and until Google verification or test-user limits are understood.
 

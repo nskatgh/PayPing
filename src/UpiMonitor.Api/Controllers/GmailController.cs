@@ -28,7 +28,9 @@ public sealed class GmailController : ControllerBase
     }
 
     [HttpPost("connect-sessions")]
-    public async Task<ActionResult<GmailConnectSessionResponse>> CreateConnectSession(CancellationToken cancellationToken)
+    public async Task<ActionResult<GmailConnectSessionResponse>> CreateConnectSession(
+        [FromQuery] string? client,
+        CancellationToken cancellationToken)
     {
         var user = await ResolveUserAsync(cancellationToken).ConfigureAwait(false);
         if (user.Result is not null)
@@ -39,7 +41,7 @@ public sealed class GmailController : ControllerBase
         try
         {
             var session = await _gmailOAuthService
-                .CreateConnectSessionAsync(user.UserId, cancellationToken)
+                .CreateConnectSessionAsync(user.UserId, cancellationToken, client)
                 .ConfigureAwait(false);
             return Ok(new GmailConnectSessionResponse(session.AuthorizationUrl, session.ExpiresAt));
         }

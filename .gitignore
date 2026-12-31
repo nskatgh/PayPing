@@ -37,8 +37,11 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 
-## Node / mobile
+## Node / mobile / web
 node_modules/
+web/dist/
+web/.env
+web/public/firebase-messaging-sw.js
 mobile/.expo/
 mobile/android/.gradle/
 mobile/android/app/build/

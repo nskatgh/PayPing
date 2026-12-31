@@ -55,13 +55,24 @@ public sealed class DeviceAndNotificationTests : IAsyncLifetime
         Assert.Equal("active", payload.Status);
         Assert.DoesNotContain("fcm-", await registered.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
+        var webRegistered = await client.PostAsJsonAsync(
+            "/api/v1/devices",
+            new { platform = "web", fcmToken = $"web-fcm-{firebaseUid}", appVersion = "1.0.0" });
+        var webPayload = await webRegistered.Content.ReadFromJsonAsync<DevicePayload>();
+        Assert.Equal(HttpStatusCode.OK, webRegistered.StatusCode);
+        Assert.NotNull(webPayload);
+        Assert.Equal("web", webPayload.Platform);
+
         var deleted = await client.DeleteAsync($"/api/v1/devices/{payload.Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
 
         await using var dbContext = CreateContext();
         var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
-        var device = await dbContext.Devices.SingleAsync(entity => entity.UserId == user.Id);
+        var device = await dbContext.Devices.SingleAsync(entity => entity.Id == payload.Id);
         Assert.Equal(DeviceStatus.Revoked, device.Status);
+        var webDevice = await dbContext.Devices.SingleAsync(entity => entity.Id == webPayload.Id);
+        Assert.Equal(DeviceStatus.Active, webDevice.Status);
+        Assert.Equal(DevicePlatform.Web, webDevice.Platform);
     }
 
     [Fact]

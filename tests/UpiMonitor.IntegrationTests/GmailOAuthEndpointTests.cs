@@ -54,6 +54,8 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
         Assert.Contains("https://accounts.google.com/o/oauth2/v2/auth?", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.Contains("gmail.readonly", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.Contains("openid", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.Contains("prompt=consent%20select_account", payload.AuthorizationUrl, StringComparison.Ordinal);
+        Assert.DoesNotContain("login_hint=", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.Contains("code_challenge=", payload.AuthorizationUrl, StringComparison.Ordinal);
         Assert.DoesNotContain("refresh_token", payload.AuthorizationUrl, StringComparison.OrdinalIgnoreCase);
     }
@@ -71,6 +73,40 @@ public sealed class GmailOAuthEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Web_connect_session_redirects_callback_to_the_pwa()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "web-connect-token", $"uid-{Guid.NewGuid():N}");
+        var sessionResponse = await client.PostAsync("/api/v1/gmail/connect-sessions?client=web", content: null);
+        var session = await sessionResponse.Content.ReadFromJsonAsync<ConnectSessionPayload>();
+        Assert.Equal(HttpStatusCode.OK, sessionResponse.StatusCode);
+        Assert.NotNull(session);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+        Assert.EndsWith(".web", state, StringComparison.Ordinal);
+
+        var callback = await client.GetAsync($"/oauth/google/callback?code=auth-code&state={Uri.EscapeDataString(state)}");
+
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.Equal("https://app.payping.cimmple.com/gmail/connected", callback.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task Web_callback_redirects_failures_to_the_pwa()
+    {
+        using var factory = new GmailApiFactory(_connectionString);
+        using var client = CreateAuthenticatedClient(factory, "web-fail-token", $"uid-{Guid.NewGuid():N}");
+        var sessionResponse = await client.PostAsync("/api/v1/gmail/connect-sessions?client=web", content: null);
+        var session = await sessionResponse.Content.ReadFromJsonAsync<ConnectSessionPayload>();
+        Assert.NotNull(session);
+        var state = GetQueryValue(session.AuthorizationUrl, "state");
+
+        var callback = await client.GetAsync($"/oauth/google/callback?error=access_denied&state={Uri.EscapeDataString(state)}");
+
+        Assert.Equal(HttpStatusCode.Redirect, callback.StatusCode);
+        Assert.StartsWith("https://app.payping.cimmple.com/gmail/connect-error?reason=", callback.Headers.Location?.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -350,6 +386,7 @@ public sealed class GmailApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("TokenEncryption:MasterKey", _masterKey);
         builder.UseSetting("TokenEncryption:KeyVersion", "v1");
         builder.UseSetting("Gmail:WatchTopic", "projects/cimmple-upi-monitor/topics/gmail-watch");
+        builder.UseSetting("PublicUrls:PwaBaseUrl", "https://app.payping.cimmple.com");
         builder.ConfigureServices(services =>
         {
             ReplaceSingleton<IFirebaseIdTokenVerifier>(services, Tokens.Verifier);

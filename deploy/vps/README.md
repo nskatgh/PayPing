@@ -5,6 +5,7 @@ API, Worker, and PostgreSQL run on the product VPS. Google Cloud project `cimmpl
 Public hosts:
 
 - Website: `https://payping.cimmple.com`
+- PWA: `https://app.payping.cimmple.com`
 - API: `https://api.payping.cimmple.com`
 
 The native app calls the API host. Google OAuth and Pub/Sub also use the API host:
@@ -44,7 +45,7 @@ https://api.payping.cimmple.com/health/live
 https://api.payping.cimmple.com/health/ready
 ```
 
-Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping.cimmple.com`. That host is the website.
+Do not point the native app, OAuth callback, or Pub/Sub push at `https://payping.cimmple.com`. That host is the website. Serve the PWA from `https://app.payping.cimmple.com` using `deploy/vps/nginx-app.payping.cimmple.com.conf` or an equivalent static SPA host.
 
 ## GitHub Actions FTP deploy
 

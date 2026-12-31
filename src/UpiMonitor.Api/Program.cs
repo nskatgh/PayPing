@@ -21,12 +21,41 @@ public class Program
                 _ => { });
         builder.Services.AddAuthorization();
         builder.Services.AddControllers();
+        builder.Services.AddCors(options =>
+        {
+            options.AddPolicy("Pwa", policy =>
+            {
+                policy.WithOrigins(BuildPwaOrigins(builder.Configuration))
+                    .WithHeaders("Authorization", "Content-Type", "Accept")
+                    .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS");
+            });
+        });
 
         var app = builder.Build();
         app.UseUpiMonitorHostDefaults();
+        app.UseCors("Pwa");
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
         app.Run();
+    }
+
+    internal static string[] BuildPwaOrigins(IConfiguration configuration)
+    {
+        var origins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "http://localhost:5173",
+            "http://127.0.0.1:5173"
+        };
+
+        var pwaBaseUrl = configuration["PublicUrls:PwaBaseUrl"];
+        if (!string.IsNullOrWhiteSpace(pwaBaseUrl)
+            && Uri.TryCreate(pwaBaseUrl, UriKind.Absolute, out var pwaUri)
+            && (pwaUri.Scheme == Uri.UriSchemeHttps || pwaUri.Scheme == Uri.UriSchemeHttp))
+        {
+            origins.Add(pwaUri.GetLeftPart(UriPartial.Authority));
+        }
+
+        return origins.ToArray();
     }
 }

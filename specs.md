@@ -2,7 +2,7 @@
 
 **Status:** Build specification v1.0\
 **Product:** Consumer UPI transaction monitoring for India\
-**Primary clients:** Android and iOS\
+**Primary clients:** Android and iOS. A signed-in PWA is an additional client at `https://app.payping.cimmple.com`.\
 **Target:** 10,000 users in year one\
 **Architecture:** React Native + TypeScript, ASP.NET Core (.NET 10),
 PostgreSQL on a self-hosted VPS, Gmail API, Google Cloud Pub/Sub,
@@ -15,8 +15,9 @@ Cloud SQL, Cloud KMS, Secret Manager, Cloud Scheduler, Cloud Tasks, and
 Artifact Registry are not the hosting platform. The public product site
 is `https://payping.cimmple.com`. The native app, OAuth callback, and
 Pub/Sub webhook use `https://api.payping.cimmple.com`. The React Native
-app lives in this repository under `mobile/`. The public website remains
-outside this repository.\
+app lives in this repository under `mobile/`. The PWA lives under `web/`
+and is served at `https://app.payping.cimmple.com`. The public website
+remains outside this repository.\
 **Document purpose:** This file is the implementation source of truth
 for Cursor. Where a decision is not yet confirmed, this specification
 states a default and marks it as an assumption rather than silently
@@ -60,7 +61,7 @@ email-derived event as bank-verified or guaranteed.
 -   Providing financial advice, credit scoring, fraud guarantees, or
     dispute resolution.
 -   Account Aggregator integration in the first release.
--   Web dashboard or admin portal beyond internal operational tooling.
+-   Admin portal beyond internal operational tooling. The signed-in PWA is a user client, not an admin console.
 -   AI/LLM processing of every email. Deterministic parsing is the
     default.
 
@@ -143,8 +144,8 @@ retention duration for raw email-derived content. **Default: retain only
 the minimum fields needed; delete raw bodies after parsing unless a
 specific operational/legal requirement is approved.** - Final
 supported-bank launch list. Select based on access to legitimate,
-redacted sample emails and validation. - Whether a web client is needed.
-Not in v1.
+redacted sample emails and validation. - Web client: the PWA in `web/`
+is the signed-in browser client. The marketing site stays separate.
 
 ------------------------------------------------------------------------
 
@@ -259,6 +260,9 @@ Priority definitions: **P0** = required for first usable release; **P1**
 -   **FR-GMAIL-010 (P0):** Do not download attachments in v1.
 -   **FR-GMAIL-011 (P1):** Allow user-triggered manual resync with rate
     limits and status feedback.
+-   **FR-GMAIL-012 (P0):** Ask the user to choose the Gmail account to
+    connect. The mailbox may match the PayPing sign-in account or be a
+    different Gmail account. Do not silently reuse the sign-in account.
 
 ### 4.3 Gmail ingestion
 
@@ -585,8 +589,8 @@ respond.
 
 ## 7. Repository and backend solution structure
 
-This repository holds the backend and the native app. The public website
-at `https://payping.cimmple.com` stays outside this repository.
+This repository holds the backend, the native app, and the PWA. The public
+website at `https://payping.cimmple.com` stays outside this repository.
 
 Use a modular monolith with clear dependency boundaries. The native app
 talks to the API over HTTPS and does not reference backend projects.
@@ -594,6 +598,9 @@ talks to the API over HTTPS and does not reference backend projects.
 ``` text
 mobile/
   React Native + TypeScript app
+
+web/
+  Vite + React + TypeScript PWA
 
 src/
   UpiMonitor.Api/

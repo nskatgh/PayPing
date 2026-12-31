@@ -183,6 +183,7 @@ public sealed class AuthenticatedApiFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting("ConnectionStrings:Postgres", _connectionString);
         builder.UseSetting("Firebase:ProjectId", "cimmple-upi-monitor");
+        builder.UseSetting("PublicUrls:PwaBaseUrl", "https://app.payping.cimmple.com");
         builder.UseSetting("TokenEncryption:MasterKey", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("TokenEncryption:KeyVersion", "v1");
         builder.ConfigureServices(services =>

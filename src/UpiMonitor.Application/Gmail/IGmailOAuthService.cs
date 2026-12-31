@@ -2,7 +2,10 @@ namespace UpiMonitor.Application.Gmail;
 
 public interface IGmailOAuthService
 {
-    Task<GmailConnectSession> CreateConnectSessionAsync(Guid userId, CancellationToken cancellationToken);
+    Task<GmailConnectSession> CreateConnectSessionAsync(
+        Guid userId,
+        CancellationToken cancellationToken,
+        string? client = null);
 
     Task<GmailOAuthCallbackResult> CompleteCallbackAsync(
         string? code,

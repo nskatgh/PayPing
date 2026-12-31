@@ -95,10 +95,12 @@ export function ConnectGmailScreen({ navigation }: Props) {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.title}>{reconnect ? 'Reconnect Gmail' : 'Connect Gmail'}</Text>
       <Text style={styles.body}>
-        PayPing reads bank emails in Gmail to detect credit and debit activity. Access is read-only.
-        PayPing does not send mail, and Gmail refresh tokens stay on the server.
+        Choose the Gmail account that receives the bank alerts. It can be the same as your PayPing
+        sign-in account, or a different Gmail account. Access is read-only. PayPing does not send
+        mail, and Gmail refresh tokens stay on the server.
       </Text>
       <View style={styles.checklist}>
+        <Text style={styles.item}>Google will ask you to pick the Gmail account to connect.</Text>
         <Text style={styles.item}>Reads alert emails from {SUPPORTED_BANK_NAMES}.</Text>
         <Text style={styles.item}>Does not send, delete, or change mail.</Text>
         <Text style={styles.item}>Does not store Gmail refresh tokens on this device.</Text>
@@ -139,14 +141,14 @@ export function ConnectGmailScreen({ navigation }: Props) {
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: consented }}
-        accessibilityLabel="I understand PayPing will read bank emails in this Gmail account"
+        accessibilityLabel="I understand PayPing will read bank emails in the Gmail account I choose"
         onPress={() => setConsented(value => !value)}
         style={styles.consent}>
         <View style={[styles.box, consented ? styles.boxChecked : null]}>
           {consented ? <Text style={styles.check}>✓</Text> : null}
         </View>
         <Text style={styles.consentText}>
-          I understand PayPing will read bank emails in this Gmail account.
+          I understand PayPing will read bank emails in the Gmail account I choose.
         </Text>
       </Pressable>
       <PrimaryButton

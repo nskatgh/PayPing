@@ -1,0 +1,339 @@
+:root {
+  color: #12211c;
+  background: #f4f7f6;
+  font-family: "Segoe UI", sans-serif;
+  line-height: 1.45;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #f4f7f6;
+}
+
+a {
+  color: #0f6e56;
+  font-weight: 600;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  padding-bottom: 84px;
+}
+
+.app-header,
+.page,
+.signin,
+.screen-state {
+  width: min(760px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.app-header {
+  padding: 16px 0;
+}
+
+.brand-lockup,
+.signin .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0f6e56;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.brand-lockup img,
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.page,
+.signin,
+.screen-state {
+  padding: 8px 0 24px;
+}
+
+.signin {
+  padding-top: 48px;
+}
+
+.toolbar,
+.preference,
+.transaction-row,
+.stat-grid {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chip-row,
+.links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.chip-row.wrap {
+  margin-bottom: 12px;
+}
+
+.chip,
+.badge {
+  border: 1px solid #d7e2dd;
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 12px;
+}
+
+.chip.selected,
+.badge {
+  background: #e7f3ee;
+  color: #0b5341;
+  font-weight: 700;
+}
+
+.stat-grid {
+  margin: 16px 0;
+}
+
+.stat-card,
+.card,
+.info,
+.event,
+.transaction-row,
+.banner,
+.checklist {
+  background: #fff;
+  border: 1px solid #d7e2dd;
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.stat-card,
+.transaction-row {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stat-card {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+
+.transaction-row,
+.event {
+  margin-bottom: 12px;
+}
+
+.transaction-main,
+.info {
+  display: grid;
+  gap: 4px;
+}
+
+.amount,
+.hero-amount,
+.credit {
+  color: #0f6e56;
+  font-weight: 800;
+}
+
+.debit {
+  color: #9b2c2c;
+  font-weight: 800;
+}
+
+.hero-amount {
+  font-size: 32px;
+  margin: 8px 0;
+}
+
+.provenance,
+.muted,
+.transaction-main span,
+.info span {
+  color: #5c6f68;
+}
+
+.button,
+.tabbar a {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 16px;
+  background: #0f6e56;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.button.secondary {
+  background: #e7f3ee;
+  color: #0b5341;
+}
+
+.button.danger {
+  background: #9b2c2c;
+}
+
+.button:disabled {
+  opacity: 0.6;
+}
+
+.text-button {
+  border: 0;
+  background: transparent;
+  color: #0f6e56;
+  font-weight: 700;
+  padding: 0;
+  cursor: pointer;
+}
+
+.banner {
+  margin: 12px 0;
+  background: #e7f3ee;
+}
+
+.banner.warning {
+  background: #fff6e0;
+}
+
+.banner.danger,
+.error {
+  color: #9b2c2c;
+}
+
+.banner.danger {
+  background: #fdecec;
+}
+
+.saved {
+  color: #0b5341;
+  font-weight: 700;
+}
+
+input[type='text'],
+input:not([type]),
+input[type='search'],
+.page > input {
+  width: 100%;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border: 1px solid #d7e2dd;
+  border-radius: 12px;
+}
+
+.consent,
+.preference {
+  margin: 16px 0;
+  align-items: center;
+}
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: min(760px, 100%);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 16px 16px;
+  background: #fff;
+  border-top: 1px solid #d7e2dd;
+}
+
+.tabbar a {
+  background: transparent;
+  color: #5c6f68;
+}
+
+.tabbar a.active {
+  background: #e7f3ee;
+  color: #0b5341;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(18, 33, 28, 0.35);
+}
+
+.sheet {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  background: #fff;
+  border-radius: 16px 16px 0 0;
+  padding: 20px;
+}
+
+.event-index {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  display: inline-grid;
+  place-items: center;
+  background: #e7f3ee;
+  color: #0b5341;
+  font-weight: 700;
+}
+
+.event {
+  display: flex;
+  gap: 12px;
+}
+
+.screen-state {
+  padding-top: 80px;
+  text-align: center;
+}
+
+.spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 16px;
+  border: 3px solid #d7e2dd;
+  border-top-color: #0f6e56;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 640px) {
+  .stat-grid,
+  .transaction-row {
+    flex-direction: column;
+  }
+}

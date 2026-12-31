@@ -38,7 +38,7 @@ public sealed class DevicesController : ControllerBase
         {
             return Problem(
                 title: "Invalid platform",
-                detail: "Platform must be android or ios.",
+                detail: "Platform must be android, ios, or web.",
                 statusCode: StatusCodes.Status400BadRequest);
         }
 
@@ -118,12 +118,23 @@ public sealed class DevicesController : ControllerBase
             return true;
         }
 
+        if (string.Equals(value, "web", StringComparison.OrdinalIgnoreCase))
+        {
+            platform = DevicePlatform.Web;
+            return true;
+        }
+
         return false;
     }
 
     private static string ToPlatformText(DevicePlatform platform)
     {
-        return platform == DevicePlatform.Ios ? "ios" : "android";
+        return platform switch
+        {
+            DevicePlatform.Ios => "ios",
+            DevicePlatform.Web => "web",
+            _ => "android"
+        };
     }
 
     private static string ToStatusText(DeviceStatus status)

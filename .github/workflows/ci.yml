@@ -48,6 +48,20 @@ jobs:
         run: dotnet format UpiMonitor.sln --verify-no-changes --no-restore
       - name: Test
         run: dotnet test UpiMonitor.sln --configuration Release --no-build --collect:"XPlat Code Coverage"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web
+        run: npm ci
+        working-directory: web
+      - name: Typecheck web
+        run: npm run typecheck
+        working-directory: web
+      - name: Build web
+        run: npm run build
+        working-directory: web
       - name: Publish API
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: dotnet publish src/UpiMonitor.Api/UpiMonitor.Api.csproj --configuration Release --runtime win-x64 --self-contained false --output ./publish/api -p:DebugType=None -p:DebugSymbols=false

@@ -10,15 +10,18 @@ internal sealed class FirebaseFcmSender : IFcmSender
 {
     private readonly FirebaseAppHost _appHost;
     private readonly IOptions<FirebaseOptions> _options;
+    private readonly IOptions<PublicUrlOptions> _publicUrls;
     private readonly ILogger<FirebaseFcmSender> _logger;
 
     public FirebaseFcmSender(
         FirebaseAppHost appHost,
         IOptions<FirebaseOptions> options,
+        IOptions<PublicUrlOptions> publicUrls,
         ILogger<FirebaseFcmSender> logger)
     {
         _appHost = appHost;
         _options = options;
+        _publicUrls = publicUrls;
         _logger = logger;
     }
 
@@ -53,7 +56,8 @@ internal sealed class FirebaseFcmSender : IFcmSender
                     {
                         Sound = "default"
                     }
-                }
+                },
+                Webpush = BuildWebpushConfig(notification)
             };
 
             await _appHost.GetMessaging(projectId)
@@ -75,5 +79,55 @@ internal sealed class FirebaseFcmSender : IFcmSender
             _logger.LogError("FCM send failed because Firebase is not configured.");
             return new FcmSendResult(false, false, "firebase_unconfigured");
         }
+    }
+
+    private WebpushConfig? BuildWebpushConfig(FcmNotification notification)
+    {
+        var clickUrl = BuildClickUrl(notification);
+        if (string.IsNullOrWhiteSpace(clickUrl))
+        {
+            return new WebpushConfig
+            {
+                Notification = new WebpushNotification
+                {
+                    Title = notification.Title,
+                    Body = notification.Body,
+                    Icon = "/payping-logo.png"
+                }
+            };
+        }
+
+        return new WebpushConfig
+        {
+            FcmOptions = new WebpushFcmOptions
+            {
+                Link = clickUrl
+            },
+            Notification = new WebpushNotification
+            {
+                Title = notification.Title,
+                Body = notification.Body,
+                Icon = "/payping-logo.png"
+            }
+        };
+    }
+
+    private string? BuildClickUrl(FcmNotification notification)
+    {
+        var pwaBaseUrl = _publicUrls.Value.PwaBaseUrl;
+        if (string.IsNullOrWhiteSpace(pwaBaseUrl)
+            || !Uri.TryCreate(pwaBaseUrl, UriKind.Absolute, out var pwaUri))
+        {
+            return null;
+        }
+
+        var origin = pwaUri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+        if (notification.Data.TryGetValue("transactionId", out var transactionId)
+            && Guid.TryParse(transactionId, out _))
+        {
+            return origin + "/transactions/" + transactionId;
+        }
+
+        return origin + "/";
     }
 }

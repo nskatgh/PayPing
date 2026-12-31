@@ -19,6 +19,9 @@ public sealed class GmailOAuthService : IGmailOAuthService
     private readonly IClock _clock;
     private readonly GoogleOAuthOptions _oauthOptions;
 
+    public const string WebClientHint = "web";
+    public const string WebStateSuffix = ".web";
+
     public GmailOAuthService(
         IOAuthStateRepository oauthStates,
         IGmailAccountRepository gmailAccounts,
@@ -39,7 +42,13 @@ public sealed class GmailOAuthService : IGmailOAuthService
         _oauthOptions = oauthOptions.Value;
     }
 
-    public async Task<GmailConnectSession> CreateConnectSessionAsync(Guid userId, CancellationToken cancellationToken)
+    public static bool IsWebClientState(string? state) =>
+        !string.IsNullOrWhiteSpace(state) && state.EndsWith(WebStateSuffix, StringComparison.Ordinal);
+
+    public async Task<GmailConnectSession> CreateConnectSessionAsync(
+        Guid userId,
+        CancellationToken cancellationToken,
+        string? client = null)
     {
         EnsureOAuthConfigured();
 
@@ -47,6 +56,10 @@ public sealed class GmailOAuthService : IGmailOAuthService
         var lifetimeMinutes = _oauthOptions.StateLifetimeMinutes <= 0 ? 10 : _oauthOptions.StateLifetimeMinutes;
         var expiresAt = now.AddMinutes(lifetimeMinutes);
         var state = CreateUrlSafeToken(32);
+        if (string.Equals(client, WebClientHint, StringComparison.OrdinalIgnoreCase))
+        {
+            state += WebStateSuffix;
+        }
         var codeVerifier = CreateUrlSafeToken(64);
         var codeChallenge = CreateCodeChallenge(codeVerifier);
 
@@ -177,7 +190,7 @@ public sealed class GmailOAuthService : IGmailOAuthService
             ["response_type"] = "code",
             ["scope"] = GoogleOAuthOptions.ConnectScopes,
             ["access_type"] = "offline",
-            ["prompt"] = "consent",
+            ["prompt"] = "consent select_account",
             ["include_granted_scopes"] = "false",
             ["state"] = state,
             ["code_challenge"] = codeChallenge,
