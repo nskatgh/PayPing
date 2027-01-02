@@ -78,6 +78,41 @@ internal sealed class TransactionRepository : ITransactionRepository
         return await query.Take(2).ToListAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<Transaction>> FindFallbackCandidatesAsync(
+        Guid userId,
+        string bankName,
+        decimal amount,
+        TransactionDirection direction,
+        string maskedAccountIdentifier,
+        string? counterpartyName,
+        DateTimeOffset dayStartInclusive,
+        DateTimeOffset dayEndExclusive,
+        CancellationToken cancellationToken)
+    {
+        var query = _dbContext.Transactions.Where(entity =>
+            entity.UserId == userId
+            && entity.BankName == bankName
+            && entity.Amount == amount
+            && entity.Direction == direction
+            && entity.MaskedAccountIdentifier == maskedAccountIdentifier
+            && entity.UtrReference == null
+            && entity.TransactionAt != null
+            && entity.TransactionAt >= dayStartInclusive
+            && entity.TransactionAt < dayEndExclusive);
+
+        if (!string.IsNullOrWhiteSpace(counterpartyName))
+        {
+            query = query.Where(entity =>
+                entity.CounterpartyName == null || entity.CounterpartyName == counterpartyName);
+        }
+        else
+        {
+            query = query.Where(entity => entity.CounterpartyName == null);
+        }
+
+        return await query.Take(2).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task SaveAsync(
         Transaction transaction,
         TransactionEvent transactionEvent,

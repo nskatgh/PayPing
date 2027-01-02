@@ -70,6 +70,68 @@ public sealed class TransactionPersistenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Same_no_utr_payment_from_later_email_appends_event_to_existing_transaction()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = CreateSbiFactory(firebaseUid, "msg-sbi-1", SbiDepositBody("15/12/26", "PIRAMAL FINANCE LTD"));
+        using var client = CreateAuthenticatedClient(factory, "txn-fallback", firebaseUid);
+        await ConnectGmailAsync(client);
+        await ProcessDueJobsAsync(factory);
+
+        AddHistoryMessage(factory, "msg-sbi-2", SbiDepositBody("15/12/26", "PIRAMAL FINANCE LTD"));
+        await EnqueueJobAsync(firebaseUid);
+        await ProcessDueJobsAsync(factory);
+
+        await using var dbContext = CreateContext();
+        var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        var transaction = await dbContext.Transactions.SingleAsync(entity => entity.UserId == user.Id);
+        var events = await dbContext.TransactionEvents.Where(entity => entity.TransactionId == transaction.Id).ToListAsync();
+
+        Assert.Equal(3015.00m, transaction.Amount);
+        Assert.Null(transaction.UtrReference);
+        Assert.Equal("XXXXX405627", transaction.MaskedAccountIdentifier);
+        Assert.Equal("PIRAMAL FINANCE LTD", transaction.CounterpartyName);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(1, await dbContext.NotificationOutbox.CountAsync(entity => entity.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task Same_amount_no_utr_payments_on_different_dates_stay_separate()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = CreateSbiFactory(firebaseUid, "msg-sbi-day-1", SbiDepositBody("15/12/26", "PIRAMAL FINANCE LTD"));
+        using var client = CreateAuthenticatedClient(factory, "txn-fallback-date", firebaseUid);
+        await ConnectGmailAsync(client);
+        await ProcessDueJobsAsync(factory);
+
+        AddHistoryMessage(factory, "msg-sbi-day-2", SbiDepositBody("16/12/26", "PIRAMAL FINANCE LTD"));
+        await EnqueueJobAsync(firebaseUid);
+        await ProcessDueJobsAsync(factory);
+
+        await using var dbContext = CreateContext();
+        var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        Assert.Equal(2, await dbContext.Transactions.CountAsync(entity => entity.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task Same_amount_no_utr_payments_with_different_counterparties_stay_separate()
+    {
+        var firebaseUid = $"uid-{Guid.NewGuid():N}";
+        using var factory = CreateSbiFactory(firebaseUid, "msg-sbi-party-1", SbiDepositBody("15/12/26", "PIRAMAL FINANCE LTD"));
+        using var client = CreateAuthenticatedClient(factory, "txn-fallback-party", firebaseUid);
+        await ConnectGmailAsync(client);
+        await ProcessDueJobsAsync(factory);
+
+        AddHistoryMessage(factory, "msg-sbi-party-2", SbiDepositBody("15/12/26", "OTHER FINANCE LTD"));
+        await EnqueueJobAsync(firebaseUid);
+        await ProcessDueJobsAsync(factory);
+
+        await using var dbContext = CreateContext();
+        var user = await dbContext.Users.SingleAsync(entity => entity.FirebaseUid == firebaseUid);
+        Assert.Equal(2, await dbContext.Transactions.CountAsync(entity => entity.UserId == user.Id));
+    }
+
+    [Fact]
     public async Task Review_required_parse_does_not_create_transaction()
     {
         var firebaseUid = $"uid-{Guid.NewGuid():N}";
@@ -101,6 +163,24 @@ public sealed class TransactionPersistenceTests : IAsyncLifetime
         return factory;
     }
 
+    private GmailApiFactory CreateSbiFactory(string firebaseUid, string messageId, string body)
+    {
+        var factory = new GmailApiFactory(_connectionString);
+        factory.Google.Email = $"{firebaseUid}@example.com";
+        factory.Google.Subject = firebaseUid;
+        factory.Gmail.LookbackMessageIds.Add(messageId);
+        factory.Gmail.Messages[messageId] = SbiMetadata(messageId);
+        factory.Gmail.Contents[messageId] = SbiContent(messageId, body);
+        return factory;
+    }
+
+    private static void AddHistoryMessage(GmailApiFactory factory, string messageId, string body)
+    {
+        factory.Gmail.HistoryMessageIds.Add(messageId);
+        factory.Gmail.Messages[messageId] = SbiMetadata(messageId);
+        factory.Gmail.Contents[messageId] = SbiContent(messageId, body);
+    }
+
     private static GmailMessageMetadata Metadata(string messageId)
     {
         return new GmailMessageMetadata(
@@ -109,6 +189,16 @@ public sealed class TransactionPersistenceTests : IAsyncLifetime
             DateTimeOffset.UtcNow,
             "HDFC Bank <alerts@hdfcbank.net>",
             "UPI txn alert");
+    }
+
+    private static GmailMessageMetadata SbiMetadata(string messageId)
+    {
+        return new GmailMessageMetadata(
+            messageId,
+            "thread-sbi",
+            DateTimeOffset.UtcNow,
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert");
     }
 
     private static GmailMessageContent Content(string messageId, string body)
@@ -122,9 +212,25 @@ public sealed class TransactionPersistenceTests : IAsyncLifetime
             body);
     }
 
+    private static GmailMessageContent SbiContent(string messageId, string body)
+    {
+        return new GmailMessageContent(
+            messageId,
+            "thread-sbi",
+            DateTimeOffset.UtcNow,
+            "SBI <cbsalerts.sbi@alerts.sbi.co.in>",
+            "Transaction Alert",
+            body);
+    }
+
     private static string CreditBody(string utr)
     {
         return $"Dear Customer, Rs.86.00 is successfully credited to your account **2732 by VPA sender@upi TEST USER on 20-03-26. Your UPI transaction reference number is {utr}.";
+    }
+
+    private static string SbiDepositBody(string date, string counterparty)
+    {
+        return $"Your A/C XXXXX405627 Credited INR 3,015.00 on {date} -Deposit by transfer from {counterparty}. Avl Bal INR 5,540.67-SBI";
     }
 
     private static HttpClient CreateAuthenticatedClient(GmailApiFactory factory, string token, string firebaseUid)

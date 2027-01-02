@@ -119,7 +119,9 @@ public sealed class TransactionPersistenceService : ITransactionPersistenceServi
         var user = await _users.FindByIdAsync(account.UserId, cancellationToken).ConfigureAwait(false);
         var notificationType = NotificationCopy.TypeFor(parsedEvent.EventType, parsedEvent.Direction);
         IReadOnlyList<NotificationOutboxItem> outboxItems = [];
-        if (user is not null && user.Status == UserStatus.Active)
+        var duplicatePaymentCopy = !isNew
+            && parsedEvent.EventType is TransactionEventType.Debit or TransactionEventType.Credit;
+        if (!duplicatePaymentCopy && user is not null && user.Status == UserStatus.Active)
         {
             var preferences = await _preferences.GetAsync(account.UserId, cancellationToken).ConfigureAwait(false);
             if (preferences.Allows(notificationType))
@@ -209,23 +211,58 @@ public sealed class TransactionPersistenceService : ITransactionPersistenceServi
             }
         }
 
-        if (parsedEvent.EventType is not (TransactionEventType.Refund or TransactionEventType.Reversal)
-            || parsedEvent.Amount is null)
+        if (parsedEvent.EventType is TransactionEventType.Refund or TransactionEventType.Reversal)
+        {
+            if (parsedEvent.Amount is null)
+            {
+                return null;
+            }
+
+            var refundCandidates = await _transactions
+                .FindRefundCandidatesAsync(
+                    userId,
+                    parsedEvent.BankName,
+                    parsedEvent.Amount.Value,
+                    parsedEvent.MaskedAccountIdentifier,
+                    parsedEvent.CounterpartyName,
+                    parsedEvent.TransactionAt,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return refundCandidates.Count == 1 ? refundCandidates[0] : null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(parsedEvent.UtrReference)
+            || parsedEvent.EventType is not (TransactionEventType.Debit or TransactionEventType.Credit)
+            || parsedEvent.Amount is null
+            || parsedEvent.TransactionAt is null
+            || string.IsNullOrWhiteSpace(parsedEvent.BankName)
+            || string.IsNullOrWhiteSpace(parsedEvent.MaskedAccountIdentifier))
         {
             return null;
         }
 
-        var candidates = await _transactions
-            .FindRefundCandidatesAsync(
+        var (dayStart, dayEnd) = IndiaDayBounds(parsedEvent.TransactionAt.Value);
+        var fallbackCandidates = await _transactions
+            .FindFallbackCandidatesAsync(
                 userId,
                 parsedEvent.BankName,
                 parsedEvent.Amount.Value,
+                parsedEvent.Direction,
                 parsedEvent.MaskedAccountIdentifier,
                 parsedEvent.CounterpartyName,
-                parsedEvent.TransactionAt,
+                dayStart,
+                dayEnd,
                 cancellationToken)
             .ConfigureAwait(false);
-        return candidates.Count == 1 ? candidates[0] : null;
+        return fallbackCandidates.Count == 1 ? fallbackCandidates[0] : null;
+    }
+
+    private static (DateTimeOffset DayStart, DateTimeOffset DayEnd) IndiaDayBounds(DateTimeOffset transactionAt)
+    {
+        var indiaOffset = TimeSpan.FromHours(5.5);
+        var local = transactionAt.ToOffset(indiaOffset);
+        var dayStart = new DateTimeOffset(local.Year, local.Month, local.Day, 0, 0, 0, indiaOffset).ToUniversalTime();
+        return (dayStart, dayStart.AddDays(1));
     }
 
     private void ApplyLaterEvent(

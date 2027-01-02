@@ -26,6 +26,17 @@ public interface ITransactionRepository
         DateTimeOffset? eventAt,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Transaction>> FindFallbackCandidatesAsync(
+        Guid userId,
+        string bankName,
+        decimal amount,
+        TransactionDirection direction,
+        string maskedAccountIdentifier,
+        string? counterpartyName,
+        DateTimeOffset dayStartInclusive,
+        DateTimeOffset dayEndExclusive,
+        CancellationToken cancellationToken);
+
     Task SaveAsync(
         Transaction transaction,
         TransactionEvent transactionEvent,
