@@ -241,6 +241,15 @@ internal static partial class BankAlertFieldParser
             {
                 return CleanName(afterUpi.Groups["name"].Value);
             }
+
+            var parenthetical = Regex.Match(
+                text,
+                Regex.Escape(upi) + @"\s*\((?<name>[A-Za-z][A-Za-z0-9 .&'-]{1,60}?)\)",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (parenthetical.Success)
+            {
+                return CleanName(parenthetical.Groups["name"].Value);
+            }
         }
 
         foreach (var regex in new[] { PayeeRegex(), PayerRegex(), IciciPayeeRegex() })
@@ -330,7 +339,7 @@ internal static partial class BankAlertFieldParser
     private static partial Regex BalanceHintRegex();
 
     [GeneratedRegex(
-        @"(?:account|a/c|acct)(?:\s+no\.?)?\s*(?<account>(?:[xX*]+|\*{2})\d{2,})",
+        @"(?:account|a/c|acct)(?:\s+no\.?)?\s*(?:ending(?:\s+with)?\s+)?(?<account>(?:[xX*]+|\*{2})?\d{2,})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AccountRegex();
 
@@ -344,10 +353,10 @@ internal static partial class BankAlertFieldParser
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ReferenceRegex();
 
-    [GeneratedRegex(@"VPA\s+(?<vpa>[\w.\-]+@[\w.\-]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"VPA\s+(?<vpa>[\w.\-*]+@[\w.\-]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LabeledUpiRegex();
 
-    [GeneratedRegex(@"\b(?<vpa>[\w.\-]+@[\w.\-]+)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<vpa>[\w.\-*]+@[\w.\-]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UpiRegex();
 
     [GeneratedRegex(

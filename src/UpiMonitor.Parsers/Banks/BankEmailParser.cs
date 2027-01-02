@@ -16,7 +16,7 @@ public sealed class BankEmailParser : ITransactionEmailParser
 
     public string ParserName { get; }
 
-    public string Version => "2.0.0";
+    public string Version => "2.1.0";
 
     public string BankName { get; }
 

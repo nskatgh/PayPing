@@ -66,7 +66,7 @@ public sealed class BankParserTests
         Assert.Equal(ParseConfidence.Medium, result.Confidence);
         Assert.Contains("UTR was not present.", result.Warnings);
         Assert.False(result.RequiresReview);
-        Assert.Equal("2.0.0", result.ParserVersion);
+        Assert.Equal("2.1.0", result.ParserVersion);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class BankParserTests
         Assert.Equal("TEST FINANCE LTD", result.Events[0].CounterpartyName);
         Assert.Equal(ParseConfidence.Medium, result.Confidence);
         Assert.False(result.RequiresReview);
-        Assert.Equal("2.0.0", result.ParserVersion);
+        Assert.Equal("2.1.0", result.ParserVersion);
     }
 
     [Fact]
@@ -250,6 +250,50 @@ public sealed class BankParserTests
         var other = Message("Shop <noreply@store.example>", "Sale", "Thanks for shopping.");
 
         Assert.Null(ForwardedBankMail.TryRewrite(other, registry));
+    }
+
+    [Fact]
+    public void Hdfc_parses_account_ending_debit_with_masked_vpa()
+    {
+        var parser = new HdfcUpiEmailParser();
+        var result = parser.Parse(Message(
+            "HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>",
+            "Debit alert",
+            Read("hdfc-ending-debit.txt")));
+
+        Assert.Equal(MessageClassification.Transaction, result.Classification);
+        Assert.Single(result.Events);
+        Assert.Equal(TransactionEventType.Debit, result.Events[0].EventType);
+        Assert.Equal(30.00m, result.Events[0].Amount);
+        Assert.Equal("9210", result.Events[0].MaskedAccountIdentifier);
+        Assert.Equal("*********iwvz@pty", result.Events[0].CounterpartyUpiId);
+        Assert.Equal("BIKANER SWEETS", result.Events[0].CounterpartyName);
+        Assert.Equal("700268893935", result.Events[0].UtrReference);
+        Assert.False(result.RequiresReview);
+    }
+
+    [Fact]
+    public void Forwarded_hdfc_account_ending_debit_is_rewritten_and_parsed()
+    {
+        var registry = ParserComposition.CreateDefaultRegistry();
+        var body = """
+            ---------- Forwarded message ---------
+            From: HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>
+            Date: Fri, 2 Jan 2027
+            Subject: Debit alert
+            To: user@gmail.com
+
+            """ + Read("hdfc-ending-debit.txt");
+        var forwarded = Message("User <user@gmail.com>", "Fwd: Debit alert", body);
+
+        var rewritten = ForwardedBankMail.TryRewrite(forwarded, registry);
+
+        Assert.NotNull(rewritten);
+        Assert.Equal("HDFC Bank InstaAlerts <alerts@hdfcbank.bank.in>", rewritten.From);
+        var parsed = registry.Select(rewritten)!.Parse(rewritten);
+        Assert.Equal(30.00m, parsed.Events[0].Amount);
+        Assert.Equal("9210", parsed.Events[0].MaskedAccountIdentifier);
+        Assert.False(parsed.RequiresReview);
     }
 
     [Fact]
