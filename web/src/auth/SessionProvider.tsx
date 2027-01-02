@@ -27,6 +27,7 @@ type SessionContextValue = {
   profile: CurrentUser | null;
   gmail: GmailConnection | null;
   sessionError: string | null;
+  signInError: string | null;
   accountUnavailable: boolean;
   refreshSession: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -41,6 +42,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<CurrentUser | null>(null);
   const [gmail, setGmail] = useState<GmailConnection | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [signInError, setSignInError] = useState<string | null>(null);
   const [accountUnavailable, setAccountUnavailable] = useState(false);
 
   const loadSession = useCallback(async (user: User | null) => {
@@ -78,12 +80,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return undefined;
     }
 
-    completeRedirectSignIn().catch(() => undefined);
-    const unsubscribe = onAuthStateChanged(getAuth(), user => {
-      setFirebaseUser(user);
-      loadSession(user).finally(() => setInitializing(false));
-    });
-    return unsubscribe;
+    let unsubscribe: (() => void) | undefined;
+    completeRedirectSignIn()
+      .catch(error => {
+        setSignInError(error instanceof Error ? error.message : 'Google sign-in failed.');
+      })
+      .finally(() => {
+        unsubscribe = onAuthStateChanged(getAuth(), user => {
+          setFirebaseUser(user);
+          if (user) {
+            setSignInError(null);
+          }
+          loadSession(user).finally(() => setInitializing(false));
+        });
+      });
+    return () => unsubscribe?.();
   }, [loadSession]);
 
   useEffect(() => {
@@ -113,6 +124,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       profile,
       gmail,
       sessionError,
+      signInError,
       accountUnavailable,
       refreshSession,
       signOut,
@@ -125,6 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       profile,
       refreshSession,
       sessionError,
+      signInError,
       signOut,
     ],
   );

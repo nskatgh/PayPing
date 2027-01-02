@@ -4,6 +4,8 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { messageFromUnknown } from '../api/errors';
 import { ConnectionBanner } from '../components/ConnectionBanner';
+import { StatusBanner } from '../components/StatusBanner';
+import { firstSyncWaitExpired, isAwaitingFirstSync } from '../gmail/firstSync';
 import { ScreenState } from '../components/ScreenState';
 import { TransactionRow } from '../components/TransactionRow';
 import { LIST_PERIODS, SUPPORTED_BANKS } from '../filters';
@@ -47,6 +49,7 @@ export function TransactionListPage() {
     queryFn: ({ pageParam }) => api.listTransactions({ ...filters, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: lastPage => lastPage.nextCursor ?? undefined,
+    refetchInterval: isAwaitingFirstSync() && !firstSyncWaitExpired() ? 3000 : false,
   });
 
   const items = listQuery.data?.pages.flatMap(page => page.items) ?? [];
@@ -75,6 +78,12 @@ export function TransactionListPage() {
         </button>
       </div>
       <ConnectionBanner />
+      {isAwaitingFirstSync() && !firstSyncWaitExpired() && items.length === 0 && !filtersActive ? (
+        <StatusBanner
+          title="Reading bank emails"
+          message="PayPing is checking the connected Gmail account. Detections usually appear here in a few seconds."
+        />
+      ) : null}
       <input
         aria-label="Search transactions"
         placeholder="Search name, UTR, or bank"
@@ -108,7 +117,9 @@ export function TransactionListPage() {
         <p className="muted">
           {filtersActive
             ? 'No transactions match these filters.'
-            : 'No bank activity has been detected from email yet.'}
+            : isAwaitingFirstSync() && !firstSyncWaitExpired()
+              ? 'Looking for bank alerts in Gmail…'
+              : 'No bank activity has been detected from email yet.'}
         </p>
       ) : null}
       {items.map(item => (

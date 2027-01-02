@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { signInWithGoogle } from '../auth/google';
+import { useSession } from '../auth/SessionProvider';
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL, TERMS_URL, isFirebaseConfigured } from '../config';
 import { SUPPORTED_BANK_NAMES } from '../filters';
 
 export function SignInPage() {
+  const { signInError } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visibleError = error ?? signInError;
 
   const onSignIn = async () => {
     setBusy(true);
@@ -40,7 +43,7 @@ export function SignInPage() {
           app.
         </p>
       ) : null}
-      {error ? <p className="error">{error}</p> : null}
+      {visibleError ? <p className="error">{visibleError}</p> : null}
       <button type="button" className="button" disabled={busy} onClick={() => onSignIn()}>
         {busy ? 'Signing in…' : 'Sign in with Google'}
       </button>

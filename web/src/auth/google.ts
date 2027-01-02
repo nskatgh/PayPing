@@ -2,15 +2,10 @@ import {
   GoogleAuthProvider,
   getRedirectResult,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
 } from 'firebase/auth';
 import { getAuth } from '../api/firebaseAuth';
 import { isFirebaseConfigured } from '../config';
-
-function isMobileBrowser(): boolean {
-  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-}
 
 export async function completeRedirectSignIn(): Promise<void> {
   if (!isFirebaseConfigured()) {
@@ -28,20 +23,14 @@ export async function signInWithGoogle(): Promise<void> {
   provider.setCustomParameters({ prompt: 'select_account' });
   const auth = getAuth();
 
-  if (isMobileBrowser()) {
-    await signInWithRedirect(auth, provider);
-    return;
-  }
-
   try {
     await signInWithPopup(auth, provider);
   } catch (error) {
     const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : '';
-    if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
-      await signInWithRedirect(auth, provider);
-      return;
+    if (code === 'auth/popup-blocked') {
+      throw new Error('Google sign-in popup was blocked. Allow popups for this site and try again.');
     }
-    if (code === 'auth/popup-closed-by-user') {
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       throw new Error('Google sign-in was cancelled.');
     }
     throw error instanceof Error ? error : new Error('Google sign-in failed.');

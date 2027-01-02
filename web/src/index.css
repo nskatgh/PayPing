@@ -39,7 +39,85 @@ input {
 }
 
 .app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 16px 0;
+}
+
+.header-title {
+  color: #12211c;
+  font-weight: 700;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid #d7e2dd;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.status-chip.connected {
+  background: #e7f3ee;
+  border-color: #0f6e56;
+  color: #0b5341;
+}
+
+.status-chip.connected .status-dot {
+  background: #0f6e56;
+}
+
+.status-chip.reconnect {
+  background: #fff6e0;
+  border-color: #e6d3a3;
+  color: #8a5a00;
+}
+
+.status-chip.reconnect .status-dot {
+  background: #c4841d;
+}
+
+.status-chip.disconnected {
+  background: #fdecec;
+  border-color: #e4b4b4;
+  color: #9b2c2c;
+}
+
+.status-chip.disconnected .status-dot {
+  background: #9b2c2c;
+}
+
+.onboard .brand,
+.onboard-shell .brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #0f6e56;
+  font-weight: 800;
+}
+
+.onboard-skip {
+  display: block;
+  margin-top: 16px;
+}
+
+.screen-logo {
+  width: 88px;
+  height: 88px;
+  margin: 0 auto 16px;
+  display: block;
 }
 
 .brand-lockup,
@@ -76,6 +154,27 @@ input {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+}
+
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.consent input {
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
+.connect-actions {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.connect-actions .button {
+  width: 100%;
 }
 
 .chip-row,
@@ -242,7 +341,6 @@ input[type='search'],
 .consent,
 .preference {
   margin: 16px 0;
-  align-items: center;
 }
 
 .tabbar {

@@ -1,6 +1,14 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useSession } from '../auth/SessionProvider';
+import { pressDashboardStatus } from '../navigation/dashboardStatus';
+import { DashboardStatusButton } from './DashboardStatusButton';
 
 export function AppLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { gmail } = useSession();
+  const onDashboard = location.pathname === '/';
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -8,6 +16,17 @@ export function AppLayout() {
           <img src="/payping-logo.png" alt="" />
           PayPing
         </NavLink>
+        {onDashboard ? (
+          <DashboardStatusButton
+            onPress={() => {
+              if (gmail?.status === 'connected') {
+                pressDashboardStatus();
+                return;
+              }
+              navigate('/gmail');
+            }}
+          />
+        ) : null}
       </header>
       <Outlet />
       <nav className="tabbar" aria-label="Main">

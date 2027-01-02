@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -9,22 +9,65 @@ import { StatusBanner } from '../components/StatusBanner';
 import { TransactionRow } from '../components/TransactionRow';
 import { PERIODS } from '../filters';
 import { daysAgoIso, formatDateTime, formatInr } from '../format';
+import {
+  clearAwaitingFirstSync,
+  firstSyncWaitExpired,
+  isAwaitingFirstSync,
+} from '../gmail/firstSync';
+import { DASHBOARD_STATUS_EVENT } from '../navigation/dashboardStatus';
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const { gmail } = useSession();
   const [days, setDays] = useState(7);
   const [provenanceOpen, setProvenanceOpen] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
   const range = useMemo(() => daysAgoIso(days), [days]);
 
+  useEffect(() => {
+    const onStatusPress = () => {
+      if (gmail?.status === 'connected') {
+        setProvenanceOpen(true);
+        return;
+      }
+      navigate('/gmail');
+    };
+    window.addEventListener(DASHBOARD_STATUS_EVENT, onStatusPress);
+    return () => window.removeEventListener(DASHBOARD_STATUS_EVENT, onStatusPress);
+  }, [gmail?.status, navigate]);
+
+  void syncTick;
+  const awaitingFirstSync = isAwaitingFirstSync() && !firstSyncWaitExpired();
   const summaryQuery = useQuery({
     queryKey: ['dashboard', range.from, range.to],
     queryFn: () => api.getDashboardSummary(range.from, range.to),
+    refetchInterval: awaitingFirstSync ? 3000 : false,
   });
   const recentQuery = useQuery({
     queryKey: ['transactions', 'recent', range.from, range.to],
     queryFn: () => api.listTransactions({ from: range.from, to: range.to, limit: 5 }),
+    refetchInterval: awaitingFirstSync ? 3000 : false,
   });
+
+  useEffect(() => {
+    if ((recentQuery.data?.items.length ?? 0) > 0) {
+      clearAwaitingFirstSync();
+      setSyncTick(value => value + 1);
+    }
+  }, [recentQuery.data?.items.length]);
+
+  useEffect(() => {
+    if (!isAwaitingFirstSync()) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      if (firstSyncWaitExpired()) {
+        clearAwaitingFirstSync();
+      }
+      setSyncTick(value => value + 1);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (summaryQuery.isLoading && recentQuery.isLoading) {
     return <ScreenState loading title="Loading dashboard" message="Fetching detected totals." />;
@@ -46,25 +89,20 @@ export function DashboardPage() {
 
   const summary = summaryQuery.data;
   const lastUpdated = Math.max(summaryQuery.dataUpdatedAt, recentQuery.dataUpdatedAt);
+  const readingMail =
+    gmail?.status === 'connected' &&
+    isAwaitingFirstSync() &&
+    !firstSyncWaitExpired() &&
+    (recentQuery.data?.items.length ?? 0) === 0;
 
   return (
     <main className="page">
-      <div className="toolbar">
-        <h1>Dashboard</h1>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            if (gmail?.status === 'connected') {
-              setProvenanceOpen(true);
-              return;
-            }
-            navigate('/gmail');
-          }}
-        >
-          {gmail?.status === 'connected' ? 'Detected from email' : 'Connect Gmail'}
-        </button>
-      </div>
+      {readingMail ? (
+        <StatusBanner
+          title="Reading bank emails"
+          message="PayPing is checking the connected Gmail account. Detections usually appear here in a few seconds."
+        />
+      ) : null}
       <div className="chip-row">
         {PERIODS.map(period => (
           <button
@@ -110,7 +148,7 @@ export function DashboardPage() {
       ) : null}
       {recentQuery.data?.items.length === 0 ? (
         <p className="muted">
-          No detections in this period.{' '}
+          {readingMail ? 'Looking for bank alerts in Gmail…' : 'No detections in this period.'}{' '}
           <button type="button" className="text-button" onClick={() => navigate('/transactions')}>
             View all transactions
           </button>

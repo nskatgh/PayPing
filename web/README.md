@@ -28,6 +28,6 @@ npm run build
 
 ## Production hosting
 
-Serve `dist/` as a static SPA on `https://app.payping.cimmple.com` with fallback to `index.html`. Do not point the PWA at the marketing host. Keep the API, OAuth callback, and Pub/Sub webhook on `https://api.payping.cimmple.com`.
+Serve `dist/` as a static SPA on `https://app.payping.cimmple.com` with fallback to `index.html`. The production build copies `public/web.config` into `dist/` so IIS rewrites routes such as `/gmail/connected` to the app. IIS URL Rewrite must be installed. Do not point the PWA at the marketing host. Keep the API, OAuth callback, and Pub/Sub webhook on `https://api.payping.cimmple.com`.
 
 On iPhone and iPad, add PayPing to the Home Screen before enabling web push.
